@@ -1,0 +1,32 @@
+# MarkdownFerry build plan
+
+## What it is
+- **Mac app (server only):** a menu bar item you drag `.md` files onto. Its window just lists the docs being vended, each with a quick remove. It holds any number of docs and hands the latest copy of each to paired devices on request. It reads the file fresh on every request, so edits on disk are picked up without reimporting. It never renders markdown. Signed with Developer ID and notarized, not on the App Store.
+- **iOS/iPadOS app (viewer):** finds the Mac on the local network, pairs once with a passcode, lists the Mac's docs, and opens each one in memory only. It can also open local files under the same rules. Multi-window, header outline navigation, a few themes. Free and open source.
+
+## Ground rules (project rules win over general preferences)
+- Docs live only in memory. Nothing is written to disk, caches, SwiftData, or state restoration. Background and foreground keep the doc; a force-quit or memory eviction loses it.
+- Not meant to be truly secure, just a good citizen: pairing passcode once, trust remembered in the Keychain on both sides, no export or share sheet, app-switcher snapshot hidden. Screenshots and text selection and copy are allowed.
+- Theme: the last pick is saved in UserDefaults and applies to docs opened after that; already-open docs keep their own theme.
+- Renderer: system text rendering with real partial text selection and copy, built so a future "clip this text and send it to an agent" action can hang off the selection menu. Apple's `swift-markdown` parses the doc and gives the header outline. ZeroKit is dropped; it should never hold the app back.
+- From Caleb's preferences: newest APIs (iOS/macOS 27), SwiftUI first, `@Observable` with one source of truth, logic in a local Swift package with thin app targets, `docs/ownership.md` kept current, typed throws at public boundaries, Swift Testing, lifetime tests for every screen model, no magic numbers or runtime measuring, 0% CPU at idle, 0 warnings.
+- Agents work on a named branch per step and never commit to main. Each step ends with a clean `xcodebuild` build and test run.
+
+## Shape
+- `MarkdownFerry.xcworkspace` holding the project and the local package.
+- Targets: `MarkdownFerry` (iOS/iPadOS viewer) and `MarkdownFerryServer` (macOS).
+- Local package `FerryKit`: shared message types and framing, discovery, pairing and trust, and the viewer's in-memory doc store and outline parsing.
+
+## Steps (one headless agent run each)
+1. **Scaffold.** Workspace, the two app targets, the `FerryKit` package with test target, `docs/ownership.md`, `docs/decisions/`. Both apps build and launch to an empty screen.
+2. **Protocol.** Message types (hello, list docs, fetch doc, doc changed), length-prefixed framing over Network.framework, doc identity plus content hash for versions. Unit tests over an in-process loopback.
+3. **Discovery and pairing.** Bonjour service with peer-to-peer enabled so it works on Wi-Fi that isolates devices. Mac shows a short passcode from its menu bar window; first connection proves it, then both sides store a long-term key in the Keychain and later connections use it silently. Unpair on either side. Local network usage strings.
+4. **Mac server app.** Menu bar item that accepts drops, window listing vended docs (no limit) with remove, trusted devices list with unpair, fresh file read per request, file-change notice to connected devices.
+5. **iOS browse and fetch.** Pick a Mac, pair, see its docs, open one into a new window. Each window owns its doc in memory; reopening always fetches the latest. Windows restored after relaunch show that the doc is gone instead of restoring content.
+6. **Renderer and navigation.** Parse with `swift-markdown`, render with the system text stack: first check whether a read-only SwiftUI text view supports partial selection and custom selection-menu actions, and fall back to a read-only TextKit 2 text view only if it doesn't. Header outline with jump-to, scroll under system bars.
+7. **Themes.** A few color and background themes, picker, UserDefaults last pick, per-doc theme captured at open.
+8. **Privacy polish.** App-switcher cover, no share or export, local file opening read straight into memory.
+9. **Finish.** Lifetime tests, idle CPU check, Instruments allocations pass, notarization script for the Mac app, README.
+
+## Later
+- Clip selected text and send it back to an agent.
