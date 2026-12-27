@@ -1,0 +1,523 @@
+import CryptoKit
+import Foundation
+import Network
+import Security
+import Synchronization
+
+/// Six decimal digits the Mac shows and the viewer types.
+///
+/// The passcode is not the long-term key. It only unlocks the first TLS handshake.
+/// A later connection uses the key stored after that handshake.
+public struct PairingPasscode: Hashable, Sendable, CustomStringConvertible {
+    /// Digits in a passcode, including any leading zeros.
+    public static let digitCount = 6
+
+    /// The passcode, always ``digitCount`` decimal digits.
+    public let digits: String
+
+    public init(digits: String) throws(PairingError) {
+        guard digits.count == Self.digitCount, digits.allSatisfy(Self.isDecimalDigit) else {
+            throw .invalidPasscode
+        }
+        self.digits = digits
+    }
+
+    public static func generate() -> PairingPasscode {
+        let value = Int.random(in: 0..<span)
+        let raw = String(value)
+        let padded = String(repeating: "0", count: digitCount - raw.count) + raw
+        return PairingPasscode(unchecked: padded)
+    }
+
+    public var description: String { digits }
+
+    private static let span: Int = (0..<digitCount).reduce(1) { partial, _ in partial * 10 }
+
+    private init(unchecked digits: String) {
+        self.digits = digits
+    }
+
+    private static func isDecimalDigit(_ character: Character) -> Bool {
+        character.isASCII && character.isNumber
+    }
+}
+
+/// Failures while proving a passcode or remembering a peer.
+public enum PairingError: Error, Equatable, Sendable, CustomStringConvertible {
+    /// The digits are not a passcode.
+    case invalidPasscode
+    /// This device has no stored key for that peer.
+    case notPaired
+    /// TLS or the pairing transcript did not finish.
+    case handshakeFailed
+    /// The key store could not read or write.
+    case storeFailed
+
+    public var description: String {
+        switch self {
+        case .invalidPasscode:
+            "The passcode is not \(PairingPasscode.digitCount) digits."
+        case .notPaired:
+            "This device is not paired."
+        case .handshakeFailed:
+            "The pairing handshake failed."
+        case .storeFailed:
+            "The pairing key could not be stored."
+        }
+    }
+}
+
+/// What a listener learned once TLS was up.
+///
+/// `.paired` means the transcript finished and the long-term key is stored.
+/// `.trusted` means the peer already presented its stored key. No transcript bytes were read,
+/// so the caller can hand the same connection to ``FerryConnection``.
+public enum FerryAdmission: Equatable, Sendable {
+    case paired(FerryDeviceID)
+    case trusted(FerryDeviceID)
+}
+
+/// Proves a passcode once, then keeps a long-term key per peer.
+///
+/// The keychain owner stores the bytes. This type decides what they mean: the local device id,
+/// the passcode-derived TLS key, and the random key shared with one peer.
+public final class FerryPairing: Sendable {
+    private let store: any PairingKeyStore
+
+    /// This install's id. Created on first use and then read back from the store.
+    public let localDeviceID: FerryDeviceID
+
+    public init(store: any PairingKeyStore) throws(PairingError) {
+        self.store = store
+        if let existing = try Self.readDeviceID(from: store) {
+            localDeviceID = existing
+        } else {
+            let created = FerryDeviceID()
+            try Self.writeDeviceID(created, to: store)
+            localDeviceID = created
+        }
+    }
+
+    /// Listener stack: the current passcode, plus one key for every already-paired peer.
+    ///
+    /// Rebuild the listener after a new pair or an unpair. The parameters object is copied
+    /// when the listener starts, so a later change to the store is not visible to it.
+    public func listenerParameters(passcode: PairingPasscode) throws(PairingError) -> NWParameters {
+        var materials = [FerryTLS.Material(key: FerryTLS.passcodeKey(passcode), identity: FerryTLS.passcodeIdentity)]
+        for peer in try trustedDeviceIDs() {
+            guard let key = try sharedKey(for: peer) else { continue }
+            materials.append(FerryTLS.Material(key: key, identity: peer.identity))
+        }
+        return try FerryTLS.parameters(materials: materials, offer: nil, serverName: nil)
+    }
+
+    /// Viewer stack for a first connection. TLS uses a key derived from `passcode`.
+    public func passcodeParameters(_ passcode: PairingPasscode) throws(PairingError) -> NWParameters {
+        let material = FerryTLS.Material(key: FerryTLS.passcodeKey(passcode), identity: FerryTLS.passcodeIdentity)
+        return try FerryTLS.parameters(
+            materials: [material],
+            offer: FerryTLS.passcodeIdentity,
+            serverName: FerryTLS.pairingServerName
+        )
+    }
+
+    /// Viewer stack for a Mac this device has already paired with.
+    ///
+    /// The PSK identity is this device's id. The Mac's listener selects the key it stored for that id.
+    public func trustedParameters(for server: FerryDeviceID) throws(PairingError) -> NWParameters {
+        guard let key = try sharedKey(for: server) else {
+            throw .notPaired
+        }
+        let material = FerryTLS.Material(key: key, identity: localDeviceID.identity)
+        return try FerryTLS.parameters(
+            materials: [material],
+            offer: localDeviceID.identity,
+            serverName: localDeviceID.rawValue.uuidString
+        )
+    }
+
+    /// Peers that currently have a stored key.
+    public func trustedDeviceIDs() throws(PairingError) -> [FerryDeviceID] {
+        let accounts: [String]
+        do {
+            accounts = try store.accounts()
+        } catch {
+            throw .storeFailed
+        }
+        return accounts.compactMap(PairingAccount.peerID)
+    }
+
+    /// Deletes the long-term key for `peer`. The peer then has to pass a new passcode.
+    public func unpair(_ peer: FerryDeviceID) throws(PairingError) {
+        do {
+            try store.remove(PairingAccount.peer(peer))
+        } catch {
+            throw .storeFailed
+        }
+    }
+
+    /// Accepts one connection on the Mac.
+    ///
+    /// Starts the connection. A passcode client runs the transcript. A trusted client returns
+    /// with the connection still open and no application bytes consumed.
+    public func receive(_ connection: NWConnection) async throws(PairingError) -> FerryAdmission {
+        try await PairingChannel.ready(connection)
+        let name = PairingChannel.serverName(of: connection)
+        if name == FerryTLS.pairingServerName {
+            let peer = try await acceptPairing(on: connection)
+            return .paired(peer)
+        }
+        if let deviceID = FerryDeviceID(serverName: name) {
+            return .trusted(deviceID)
+        }
+        connection.cancel()
+        throw .handshakeFailed
+    }
+
+    /// Viewer side of a passcode connection. Stores the Mac's long-term key and returns the Mac's id.
+    ///
+    /// `connection` must use ``passcodeParameters(_:)`` and must not be started yet.
+    @discardableResult
+    public func provePasscode(on connection: NWConnection) async throws(PairingError) -> FerryDeviceID {
+        try await PairingChannel.ready(connection)
+        try await PairingChannel.send(
+            PairingTranscript.encodeHello(PairingTranscript.Hello(deviceID: localDeviceID)),
+            on: connection
+        )
+        let payload = try await PairingChannel.receive(on: connection)
+        guard let welcome = PairingTranscript.decodeWelcome(payload) else {
+            connection.cancel()
+            throw .handshakeFailed
+        }
+        try trust(welcome.deviceID, key: welcome.sharedKey)
+        try await PairingChannel.send(PairingTranscript.encodeConfirm(), on: connection)
+        return welcome.deviceID
+    }
+
+    func sharedKey(for peer: FerryDeviceID) throws(PairingError) -> SymmetricKey? {
+        let data: Data?
+        do {
+            data = try store.data(for: PairingAccount.peer(peer))
+        } catch {
+            throw .storeFailed
+        }
+        guard let data else { return nil }
+        guard data.count == FerryTLS.keyByteCount else { throw .storeFailed }
+        return SymmetricKey(data: data)
+    }
+
+    private func acceptPairing(on connection: NWConnection) async throws(PairingError) -> FerryDeviceID {
+        let payload = try await PairingChannel.receive(on: connection)
+        guard let hello = PairingTranscript.decodeHello(payload) else {
+            connection.cancel()
+            throw .handshakeFailed
+        }
+        let shared = SymmetricKey(size: .bits256)
+        try trust(hello.deviceID, key: shared)
+        do {
+            let welcome = PairingTranscript.Welcome(deviceID: localDeviceID, sharedKey: shared)
+            try await PairingChannel.send(PairingTranscript.encodeWelcome(welcome), on: connection)
+            let confirm = try await PairingChannel.receive(on: connection)
+            guard PairingTranscript.isConfirm(confirm) else {
+                throw PairingError.handshakeFailed
+            }
+            return hello.deviceID
+        } catch {
+            try? unpair(hello.deviceID)
+            connection.cancel()
+            if let pairingError = error as? PairingError {
+                throw pairingError
+            }
+            throw .handshakeFailed
+        }
+    }
+
+    private func trust(_ peer: FerryDeviceID, key: SymmetricKey) throws(PairingError) {
+        let bytes = key.withUnsafeBytes { Data($0) }
+        guard bytes.count == FerryTLS.keyByteCount else { throw .storeFailed }
+        do {
+            try store.set(bytes, for: PairingAccount.peer(peer))
+        } catch {
+            throw .storeFailed
+        }
+    }
+
+    private static func readDeviceID(from store: any PairingKeyStore) throws(PairingError) -> FerryDeviceID? {
+        let data: Data?
+        do {
+            data = try store.data(for: PairingAccount.device)
+        } catch {
+            throw .storeFailed
+        }
+        guard let data else { return nil }
+        guard let uuid = UUID(uuidString: String(decoding: data, as: UTF8.self)) else {
+            throw .storeFailed
+        }
+        return FerryDeviceID(rawValue: uuid)
+    }
+
+    private static func writeDeviceID(_ deviceID: FerryDeviceID, to store: any PairingKeyStore) throws(PairingError) {
+        do {
+            try store.set(Data(deviceID.rawValue.uuidString.utf8), for: PairingAccount.device)
+        } catch {
+            throw .storeFailed
+        }
+    }
+}
+
+private enum PairingAccount {
+    static let device = "device"
+    static let peerPrefix = "peer."
+
+    static func peer(_ id: FerryDeviceID) -> String {
+        peerPrefix + id.rawValue.uuidString
+    }
+
+    static func peerID(_ account: String) -> FerryDeviceID? {
+        guard account.hasPrefix(peerPrefix) else { return nil }
+        let raw = String(account.dropFirst(peerPrefix.count))
+        guard let uuid = UUID(uuidString: raw) else { return nil }
+        return FerryDeviceID(rawValue: uuid)
+    }
+}
+
+/// TLS 1.2 pre-shared-key options. Network.framework's PSK API is the TLS 1.2 suite.
+private enum FerryTLS {
+    static let keyByteCount = 32
+    static let passcodeIdentity = Data("mdferry.passcode.v1".utf8)
+    static let pairingServerName = "mdferry-pair"
+    static let passcodeSalt = Data("mdferry.passcode.salt.v1".utf8)
+    static let passcodeInfo = Data("mdferry.passcode.psk.v1".utf8)
+
+    struct Material {
+        let key: SymmetricKey
+        let identity: Data
+    }
+
+    static func passcodeKey(_ passcode: PairingPasscode) -> SymmetricKey {
+        HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: SymmetricKey(data: Data(passcode.digits.utf8)),
+            salt: passcodeSalt,
+            info: passcodeInfo,
+            outputByteCount: keyByteCount
+        )
+    }
+
+    static func parameters(materials: [Material], offer: Data?, serverName: String?) throws(PairingError) -> NWParameters {
+        let tls = NWProtocolTLS.Options()
+        let security = tls.securityProtocolOptions
+        sec_protocol_options_set_min_tls_protocol_version(security, .TLSv12)
+        sec_protocol_options_set_max_tls_protocol_version(security, .TLSv12)
+        guard let suite = pskCipherSuite() else { throw .handshakeFailed }
+        sec_protocol_options_append_tls_ciphersuite(security, suite)
+        // The pre-shared key is the authentication. There is no certificate.
+        sec_protocol_options_set_peer_authentication_required(security, false)
+
+        for material in materials {
+            sec_protocol_options_add_pre_shared_key(
+                security,
+                try dispatchData(data(from: material.key)),
+                try dispatchData(material.identity)
+            )
+        }
+
+        if let offer {
+            let offered = try dispatchData(offer)
+            let queue = DispatchQueue(label: "com.caleb.markdownferry.psk")
+            sec_protocol_options_set_pre_shared_key_selection_block(security, { _, _, complete in
+                complete(offered)
+            }, queue)
+        }
+
+        if let serverName {
+            serverName.withCString { name in
+                sec_protocol_options_set_tls_server_name(security, name)
+            }
+        }
+
+        let base = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
+        base.includePeerToPeer = true
+        return FerryTransport.parameters(base: base)
+    }
+
+    private static func pskCipherSuite() -> tls_ciphersuite_t? {
+        guard let raw = UInt16(exactly: TLS_PSK_WITH_AES_128_GCM_SHA256) else { return nil }
+        return tls_ciphersuite_t(rawValue: raw)
+    }
+
+    private static func data(from key: SymmetricKey) -> Data {
+        key.withUnsafeBytes { Data($0) }
+    }
+
+    /// Owns a malloc copy so the TLS stack is not left pointing at a temporary buffer.
+    private static func dispatchData(_ data: Data) throws(PairingError) -> __DispatchData {
+        let count = data.count
+        guard count > 0, let raw = malloc(count) else { throw .handshakeFailed }
+        data.copyBytes(to: raw.assumingMemoryBound(to: UInt8.self), count: count)
+        let copy = DispatchData(
+            bytesNoCopy: UnsafeRawBufferPointer(start: raw, count: count),
+            deallocator: .free
+        )
+        return copy as __DispatchData
+    }
+}
+
+private enum PairingTiming {
+    static let readySeconds = 5
+    static let messageSeconds = 5
+}
+
+private enum PairingChannel {
+    static let queue = DispatchQueue(label: "com.caleb.markdownferry.pairing")
+
+    static func ready(_ connection: NWConnection) async throws(PairingError) {
+        do {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                let once = HandshakeOnce(continuation)
+                connection.stateUpdateHandler = { state in
+                    switch state {
+                    case .ready:
+                        once.succeed()
+                    case .failed, .cancelled:
+                        once.fail(.handshakeFailed)
+                    case .waiting(let error):
+                        // A bad pre-shared key surfaces as waiting with a TLS error, not as failed.
+                        if case .tls = error {
+                            once.fail(.handshakeFailed)
+                        }
+                    case .setup, .preparing:
+                        break
+                    @unknown default:
+                        break
+                    }
+                }
+                connection.start(queue: queue)
+                queue.asyncAfter(deadline: .now() + .seconds(PairingTiming.readySeconds)) {
+                    once.fail(.handshakeFailed)
+                }
+            }
+        } catch let error as PairingError {
+            throw error
+        } catch {
+            throw .handshakeFailed
+        }
+    }
+
+    static func send(_ payload: Data, on connection: NWConnection) async throws(PairingError) {
+        let metadata = NWProtocolFramer.Message(definition: LengthPrefixFramer.definition)
+        let context = NWConnection.ContentContext(identifier: "ferry.pair", metadata: [metadata])
+        do {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                connection.send(
+                    content: payload,
+                    contentContext: context,
+                    isComplete: true,
+                    completion: .contentProcessed { error in
+                        if error == nil {
+                            continuation.resume()
+                        } else {
+                            continuation.resume(throwing: PairingError.handshakeFailed)
+                        }
+                    }
+                )
+            }
+        } catch let error as PairingError {
+            throw error
+        } catch {
+            throw .handshakeFailed
+        }
+    }
+
+    static func receive(on connection: NWConnection) async throws(PairingError) -> Data {
+        do {
+            return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, any Error>) in
+                let once = PayloadOnce(continuation)
+                connection.receiveMessage { content, _, _, error in
+                    if error != nil {
+                        once.fail(.handshakeFailed)
+                        return
+                    }
+                    guard let content else {
+                        once.fail(.handshakeFailed)
+                        return
+                    }
+                    once.succeed(content)
+                }
+                queue.asyncAfter(deadline: .now() + .seconds(PairingTiming.messageSeconds)) {
+                    once.fail(.handshakeFailed)
+                }
+            }
+        } catch let error as PairingError {
+            throw error
+        } catch {
+            throw .handshakeFailed
+        }
+    }
+
+    static func serverName(of connection: NWConnection) -> String? {
+        guard let metadata = connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata else {
+            return nil
+        }
+        guard let name = sec_protocol_metadata_copy_server_name(metadata.securityProtocolMetadata) else {
+            return nil
+        }
+        defer { free(UnsafeMutableRawPointer(mutating: name)) }
+        return String(cString: name)
+    }
+}
+
+/// Resumes a ready-wait once. The state handler and the timeout can both fire.
+private final class HandshakeOnce: @unchecked Sendable {
+    private let resumed = Mutex(false)
+    private let continuation: CheckedContinuation<Void, any Error>
+
+    init(_ continuation: CheckedContinuation<Void, any Error>) {
+        self.continuation = continuation
+    }
+
+    func succeed() {
+        guard claim() else { return }
+        continuation.resume()
+    }
+
+    func fail(_ error: PairingError) {
+        guard claim() else { return }
+        continuation.resume(throwing: error)
+    }
+
+    private func claim() -> Bool {
+        resumed.withLock { resumed in
+            if resumed { return false }
+            resumed = true
+            return true
+        }
+    }
+}
+
+/// Resumes a payload read once.
+private final class PayloadOnce: @unchecked Sendable {
+    private let resumed = Mutex(false)
+    private let continuation: CheckedContinuation<Data, any Error>
+
+    init(_ continuation: CheckedContinuation<Data, any Error>) {
+        self.continuation = continuation
+    }
+
+    func succeed(_ data: Data) {
+        guard claim() else { return }
+        continuation.resume(returning: data)
+    }
+
+    func fail(_ error: PairingError) {
+        guard claim() else { return }
+        continuation.resume(throwing: error)
+    }
+
+    private func claim() -> Bool {
+        resumed.withLock { resumed in
+            if resumed { return false }
+            resumed = true
+            return true
+        }
+    }
+}

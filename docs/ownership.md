@@ -6,8 +6,9 @@ Each file has one owner and one job. Change a file only to do that job.
 
 | File | Job |
 | --- | --- |
-| `MarkdownFerry/MarkdownFerryApp.swift` | Viewer scene. Links FerryKit. |
+| `MarkdownFerry/MarkdownFerryApp.swift` | Viewer scene. Holds the browse session. Links FerryKit. |
 | `MarkdownFerry/ContentView.swift` | Empty viewer screen. |
+| `MarkdownFerry/ViewerSession.swift` | Starts Bonjour browse. No device list yet. |
 | `MarkdownFerry/Assets.xcassets` | Viewer asset catalog. |
 
 ## MarkdownFerryServer (macOS menu bar)
@@ -15,7 +16,9 @@ Each file has one owner and one job. Change a file only to do that job.
 | File | Job |
 | --- | --- |
 | `MarkdownFerryServer/MarkdownFerryServerApp.swift` | Menu bar item, hidden Dock icon, and the server window scene. Links FerryKit. |
-| `MarkdownFerryServer/ServerPlaceholderView.swift` | Empty server window. |
+| `MarkdownFerryServer/ServerSession.swift` | Passcode, Keychain pairing, and Bonjour advertise for this Mac. |
+| `MarkdownFerryServer/ServerPasscodeView.swift` | Shows the current pairing code. |
+| `MarkdownFerryServer/ServerPlaceholderView.swift` | Empty document list. |
 | `MarkdownFerryServer/Assets.xcassets` | Server asset catalog. |
 
 ## FerryKit
@@ -33,11 +36,21 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/FerryMessage.swift` | Message types and their Codable fields. |
 | `FerryKit/Sources/FerryKit/FerryMessageCodec.swift` | Encodes and decodes one message payload. |
 | `FerryKit/Sources/FerryKit/FerryConnection.swift` | Sends and receives typed messages on an `NWConnection`. |
+| `FerryKit/Sources/FerryKit/FerryService.swift` | Bonjour service type, instance-name limit, and device-id TXT record. |
+| `FerryKit/Sources/FerryKit/FerryDeviceID.swift` | Stable id of one install. |
+| `FerryKit/Sources/FerryKit/PairingKeyStore.swift` | Keychain protocol and the this-device-only generic-password store. |
+| `FerryKit/Sources/FerryKit/PairingTranscript.swift` | Bytes of one passcode pairing exchange. |
+| `FerryKit/Sources/FerryKit/FerryPairing.swift` | Passcode, TLS pre-shared keys, trust, and unpair. |
+| `FerryKit/Sources/FerryKit/FerryAdvertiser.swift` | Advertises the Mac and accepts connections. |
+| `FerryKit/Sources/FerryKit/FerryBrowser.swift` | Browses for Macs and reads their device ids. |
 | `FerryKit/Tests/FerryKitTests/FerryKitTests.swift` | Proves the package tests run. |
 | `FerryKit/Tests/FerryKitTests/MessageRoundTripTests.swift` | Message and header round trips. |
 | `FerryKit/Tests/FerryKitTests/FramingTests.swift` | Split, coalesced, oversize, and malformed frames. |
 | `FerryKit/Tests/FerryKitTests/LoopbackTests.swift` | In-process list and fetch. |
 | `FerryKit/Tests/FerryKitTests/InProcessSupport.swift` | Loopback listener and raw socket helpers for the tests. |
+| `FerryKit/Tests/FerryKitTests/MemoryPairingKeyStore.swift` | In-memory `PairingKeyStore` for tests. |
+| `FerryKit/Tests/FerryKitTests/DiscoveryTests.swift` | Service name, TXT record, passcode shape, and device id. |
+| `FerryKit/Tests/FerryKitTests/PairingTests.swift` | Passcode TLS, stored-key reconnect, and unpair over loopback. |
 
 ## Project
 
@@ -47,6 +60,9 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry.xcodeproj/project.xcproj` | Two app targets, the FerryKit dependency, and build settings. |
 | `MarkdownFerry.xcodeproj/xcshareddata/xcschemes/MarkdownFerry.xcscheme` | Builds and runs the viewer. |
 | `MarkdownFerry.xcodeproj/xcshareddata/xcschemes/MarkdownFerryServer.xcscheme` | Builds and runs the menu bar server. |
+| `Config/MarkdownFerry-Info.plist` | Viewer local-network usage string and Bonjour service list. |
+| `Config/MarkdownFerryServer-Info.plist` | Server local-network usage string and Bonjour service list. |
+| `Config/MarkdownFerryServer.entitlements` | Sandbox network server and client for the menu bar app. |
 
 ## Docs
 
@@ -56,3 +72,4 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/ownership.md` | This map. |
 | `docs/decisions/0001-architecture.md` | Architecture decision. |
 | `docs/decisions/0002-protocol.md` | Protocol, framing, and connection decision. |
+| `docs/decisions/0003-discovery-and-pairing.md` | Bonjour, passcode TLS, and the long-term key. |

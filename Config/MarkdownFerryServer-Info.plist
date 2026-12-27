@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_mdferry._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>MarkdownFerry announces itself on the local network so a paired device can open documents from this Mac.</string>
+</dict>
+</plist>

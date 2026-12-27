@@ -3,6 +3,8 @@ import FerryKit
 
 @main
 struct MarkdownFerryApp: App {
+    @State private var session = ViewerSession()
+
     init() {
         _ = FerryKit.moduleName
     }
@@ -10,6 +12,7 @@ struct MarkdownFerryApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environment(session)
         }
     }
 }

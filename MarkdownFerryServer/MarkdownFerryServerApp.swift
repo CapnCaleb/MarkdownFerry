@@ -3,13 +3,15 @@ import FerryKit
 
 @main
 struct MarkdownFerryServerApp: App {
+    @State private var session = ServerSession()
+
     init() {
         _ = FerryKit.moduleName
     }
 
     var body: some Scene {
         Window("MarkdownFerry", id: ServerWindow.id) {
-            ServerPlaceholderView()
+            ServerPasscodeView(passcode: session.passcode?.digits)
         }
         .defaultLaunchBehavior(.presented)
 
