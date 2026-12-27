@@ -29,7 +29,12 @@ public final class FerryDocumentServer {
         events.store(Task { [weak self] in
             for await event in stream {
                 if Task.isCancelled { return }
-                await self?.broadcast(event)
+                guard let message = self?.message(for: event) else { return }
+                let pipes = self?.greetedPipes() ?? []
+                for pipe in pipes {
+                    if Task.isCancelled { return }
+                    _ = await pipe.reply(message)
+                }
             }
         })
     }
@@ -55,7 +60,30 @@ public final class FerryDocumentServer {
         sessions[peer] = session
         opened.withLock { $0[ObjectIdentifier(ferry)] = ferry }
         session.task = Task { [weak self] in
-            await self?.run(peer: peer, connection: ferry, pipe: pipe)
+            let peer = peer
+            let connection = ferry
+            let pipe = pipe
+            defer { self?.endSession(peer: peer, connection: connection) }
+            var incoming = connection.messages.makeAsyncIterator()
+            do {
+                while let message = try await incoming.next() {
+                    if Task.isCancelled { break }
+                    // `plan` returns before the reply is sent, so the receive wait does not keep the server alive.
+                    guard let plan = self?.plan(message, peer: peer) else { break }
+                    switch plan {
+                    case .stay:
+                        continue
+                    case .send(let reply, let thenClose):
+                        let sent = await pipe.reply(reply)
+                        if !sent || thenClose {
+                            connection.cancel()
+                            return
+                        }
+                    }
+                }
+            } catch {
+                return
+            }
         }
     }
 
@@ -72,32 +100,17 @@ public final class FerryDocumentServer {
         }
     }
 
-    private func run(peer: FerryDeviceID, connection: FerryConnection, pipe: PeerPipe) async {
-        defer {
-            if sessions[peer]?.connection === connection {
-                sessions[peer] = nil
-            }
-            opened.withLock { open in
-                _ = open.removeValue(forKey: ObjectIdentifier(connection))
-            }
+    private func endSession(peer: FerryDeviceID, connection: FerryConnection) {
+        if sessions[peer]?.connection === connection {
+            sessions[peer] = nil
         }
-        var incoming = connection.messages.makeAsyncIterator()
-        do {
-            while let message = try await incoming.next() {
-                if Task.isCancelled { break }
-                let continueSession = await handle(message, peer: peer, pipe: pipe)
-                if !continueSession {
-                    connection.cancel()
-                    break
-                }
-            }
-        } catch {
-            return
+        opened.withLock { open in
+            _ = open.removeValue(forKey: ObjectIdentifier(connection))
         }
     }
 
-    /// `false` means the session should close.
-    private func handle(_ message: FerryMessage, peer: FerryDeviceID, pipe: PeerPipe) async -> Bool {
+    /// What to send for one request. The network write happens after this returns.
+    private func plan(_ message: FerryMessage, peer: FerryDeviceID) -> SessionPlan {
         switch message {
         case .hello(let version, let deviceName):
             do {
@@ -107,45 +120,49 @@ public final class FerryDocumentServer {
                 if !name.isEmpty {
                     onHello?(peer, name)
                 }
-                return true
+                return .stay
             } catch {
-                _ = await pipe.reply(.error(.unsupportedVersion))
-                return false
+                return .send(.error(.unsupportedVersion), thenClose: true)
             }
         case .listDocuments:
             guard sessions[peer]?.greeted == true else {
-                return await pipe.reply(.error(.malformedMessage))
+                return .send(.error(.malformedMessage), thenClose: false)
             }
-            return await pipe.reply(.documentList(registry.listings()))
+            return .send(.documentList(registry.listings()), thenClose: false)
         case .fetchDocument(let id):
             guard sessions[peer]?.greeted == true else {
-                return await pipe.reply(.error(.malformedMessage))
+                return .send(.error(.malformedMessage), thenClose: false)
             }
             do {
                 let body = try registry.body(for: id)
-                return await pipe.reply(.document(body))
+                return .send(.document(body), thenClose: false)
             } catch {
-                return await pipe.reply(.error(.notFound))
+                return .send(.error(.notFound), thenClose: false)
             }
         case .document, .documentList, .documentChanged, .documentRemoved, .documentAdded, .error:
-            return await pipe.reply(.error(.malformedMessage))
+            return .send(.error(.malformedMessage), thenClose: false)
         }
     }
 
-    private func broadcast(_ event: VendedDocumentEvent) async {
-        let message: FerryMessage
+    private func message(for event: VendedDocumentEvent) -> FerryMessage {
         switch event {
         case .added(let listing):
-            message = .documentAdded(listing)
+            .documentAdded(listing)
         case .changed(let id, let contentHash):
-            message = .documentChanged(id: id, contentHash: contentHash)
+            .documentChanged(id: id, contentHash: contentHash)
         case .removed(let id):
-            message = .documentRemoved(id: id)
-        }
-        for session in sessions.values where session.greeted {
-            _ = await session.pipe.reply(message)
+            .documentRemoved(id: id)
         }
     }
+
+    private func greetedPipes() -> [PeerPipe] {
+        sessions.values.filter(\.greeted).map(\.pipe)
+    }
+}
+
+private enum SessionPlan {
+    case stay
+    case send(FerryMessage, thenClose: Bool)
 }
 
 @MainActor

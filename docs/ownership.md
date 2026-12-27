@@ -32,7 +32,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerryServer/ServerDevicesView.swift` | Current passcode and the trusted-device list with unpair. Shows a hello name when it has one. |
 | `MarkdownFerryServer/ServerDocuments.swift` | Screen model for the vended-file list. Bookmarks stay in memory. |
 | `MarkdownFerryServer/ServerDevices.swift` | Screen model for the passcode and trusted devices, named from hello. |
-| `MarkdownFerryServer/ServerSession.swift` | Pairing, Bonjour, and document sessions. Admitted connections stay open. |
+| `MarkdownFerryServer/ServerSession.swift` | Pairing, Bonjour, and document sessions. Admitted connections stay open. A handshake does not keep the session alive. |
 | `MarkdownFerryServer/VendedFileRules.swift` | Which files can be vended, and how a row names them. |
 | `MarkdownFerryServer/Assets.xcassets` | Server asset catalog. |
 | `MarkdownFerryServerTests/ServerModelTests.swift` | Lifetime tests for the three screen models, and file-kind checks. |
@@ -64,8 +64,8 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/PairingKeyStore.swift` | Keychain protocol and the this-device-only generic-password store. |
 | `FerryKit/Sources/FerryKit/PairingTranscript.swift` | Bytes of one passcode pairing exchange. |
 | `FerryKit/Sources/FerryKit/FerryPairing.swift` | Passcode, TLS pre-shared keys, trust, device name, and unpair. |
-| `FerryKit/Sources/FerryKit/FerryAdvertiser.swift` | Advertises the Mac and accepts connections. |
-| `FerryKit/Sources/FerryKit/FerryBrowser.swift` | Browses for Macs and reads their device ids. |
+| `FerryKit/Sources/FerryKit/FerryAdvertiser.swift` | Advertises the Mac and accepts connections. Cancels the listener when released. |
+| `FerryKit/Sources/FerryKit/FerryBrowser.swift` | Browses for Macs and reads their device ids. Cancels the browser when released. |
 | `FerryKit/Sources/FerryKit/VendedFileSource.swift` | Read and watch seam for one vended file. |
 | `FerryKit/Sources/FerryKit/VendedDocumentRegistry.swift` | In-memory vended-document list, fresh reads, and added, changed, and removed events. |
 | `FerryKit/Sources/FerryKit/DocumentTheme.swift` | Reading themes: semantic and fixed colors, Dynamic Type text styles, and the theme identifier. |
@@ -74,8 +74,8 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/RenderedMarkdown.swift` | Parses markdown into an attributed string and a heading outline. |
 | `FerryKit/Sources/FerryKit/SecurityScopedFileSource.swift` | macOS bookmark, fresh read, and file-system watch for one vended file. |
 | `FerryKit/Sources/FerryKit/LocalMarkdownFile.swift` | One-shot read of a markdown file into memory. No bookmark. An inbox copy is deleted. |
-| `FerryKit/Sources/FerryKit/FerryDocumentServer.swift` | Hello, list, fetch, and added, changed, and removed notices on an admitted connection. |
-| `FerryKit/Sources/FerryKit/FerryDocumentClient.swift` | Viewer side of one admitted connection: hello, list, fetch, and notices. |
+| `FerryKit/Sources/FerryKit/FerryDocumentServer.swift` | Hello, list, fetch, and added, changed, and removed notices on an admitted connection. Releasing it closes those connections. |
+| `FerryKit/Sources/FerryKit/FerryDocumentClient.swift` | Viewer side of one admitted connection: hello, list, fetch, and notices. Releasing it closes the connection. |
 | `FerryKit/Sources/FerryKit/FerryMacLink.swift` | One viewer connection to one Mac: passcode or stored key, then the document list. |
 | `FerryKit/Tests/FerryKitTests/FerryKitTests.swift` | Proves the package tests run. |
 | `FerryKit/Tests/FerryKitTests/MessageRoundTripTests.swift` | Message and header round trips. |
@@ -85,12 +85,13 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Tests/FerryKitTests/MemoryPairingKeyStore.swift` | In-memory `PairingKeyStore` for tests. |
 | `FerryKit/Tests/FerryKitTests/DiscoveryTests.swift` | Service name, TXT record, passcode shape, and device id. |
 | `FerryKit/Tests/FerryKitTests/PairingTests.swift` | Passcode TLS, stored-key reconnect, device name, and unpair over loopback. |
-| `FerryKit/Tests/FerryKitTests/VendedDocumentTests.swift` | Fresh reads, change notices, and bookmark watches. |
-| `FerryKit/Tests/FerryKitTests/DocumentServerTests.swift` | List, fetch, notices, hello names, and a connection that stays open after pairing. |
-| `FerryKit/Tests/FerryKitTests/DocumentClientTests.swift` | Viewer list, fetch, notices, and a trusted reconnect. |
+| `FerryKit/Tests/FerryKitTests/VendedDocumentTests.swift` | Fresh reads, change notices, bookmark watches, and a watched file that is released. |
+| `FerryKit/Tests/FerryKitTests/DocumentServerTests.swift` | List, fetch, notices, hello names, a connection that stays open after pairing, and a server released while it is serving. |
+| `FerryKit/Tests/FerryKitTests/DocumentClientTests.swift` | Viewer list, fetch, notices, a trusted reconnect, and a client released while it is reading. |
 | `FerryKit/Tests/FerryKitTests/MarkdownRenderingTests.swift` | Parsed markdown, the heading outline, and reading-place matching. |
 | `FerryKit/Tests/FerryKitTests/ThemeContrastTests.swift` | Contrast of each reading theme, and that fixed themes do not follow appearance. |
 | `FerryKit/Tests/FerryKitTests/LocalMarkdownFileTests.swift` | In-memory reads, rejected files, and inbox copies that are deleted. |
+| `FerryKit/Tests/FerryKitTests/LifetimeTests.swift` | Lifetime tests for the browser, the advertiser, a started connection, and pairing. |
 
 ## Project
 
@@ -118,3 +119,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0006-renderer.md` | Markdown rendering, the text view, heading navigation, and `documentAdded`. |
 | `docs/decisions/0007-themes.md` | Reading themes, the picker, and the last-selected identifier. |
 | `docs/decisions/0008-privacy.md` | App-switcher cover, no export, local files read into memory, and the disk-write audit. |
+| `docs/decisions/0009-finish.md` | Lifetime release, idle work, the notarization script, and the Instruments checklist. |
+| `scripts/release-mac.sh` | Archives, notarizes, staples, and zips the Mac app. Team ID and notary profile come from the environment. |
+| `README.md` | What the apps are, privacy, how to build and pair, the license, and the release checklist. |
+| `LICENSE` | MIT license. Copyright holder Caleb. |

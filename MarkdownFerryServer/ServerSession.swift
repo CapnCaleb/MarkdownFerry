@@ -18,6 +18,8 @@ final class ServerSession {
     @ObservationIgnored private let documentServer: FerryDocumentServer
     @ObservationIgnored private var advertiser: FerryAdvertiser?
     @ObservationIgnored private let pairing: FerryPairing?
+    /// In-flight handshakes. `deinit` cancels them; the handshake task does not keep the session alive.
+    nonisolated private let handshakes = HandshakeBox()
 
     /// `advertise` is false for a session that should not publish Bonjour, including previews.
     init(advertise: Bool = true) {
@@ -75,6 +77,10 @@ final class ServerSession {
         advertiser = nil
     }
 
+    deinit {
+        handshakes.cancelAll()
+    }
+
     private func publish(pairing: FerryPairing, devices: ServerDevices) {
         let name = FerryService.fitting(Host.current().localizedName ?? "")
         let advertiser = FerryAdvertiser(deviceID: pairing.localDeviceID, serviceName: name)
@@ -90,32 +96,71 @@ final class ServerSession {
     }
 
     private func accept(_ connection: NWConnection) {
-        Task {
-            await finish(connection)
+        let pairing = pairing
+        let token = handshakes.add(connection)
+        Task { [weak self] in
+            defer { self?.handshakes.remove(token) }
+            guard let pairing else {
+                connection.cancel()
+                return
+            }
+            do {
+                let admission = try await pairing.receive(connection)
+                guard let self else {
+                    connection.cancel()
+                    return
+                }
+                self.handshakes.remove(token)
+                self.admit(admission, on: connection)
+            } catch {
+                connection.cancel()
+            }
         }
     }
 
-    private func finish(_ connection: NWConnection) async {
-        guard let pairing else {
-            connection.cancel()
-            return
-        }
-        do {
-            switch try await pairing.receive(connection) {
-            case .paired(let peer):
-                devices.notePaired()
-                advertiser?.restart()
-                documentServer.serve(connection, peer: peer)
-            case .trusted(let peer):
-                documentServer.serve(connection, peer: peer)
-            }
-        } catch {
-            connection.cancel()
+    private func admit(_ admission: FerryAdmission, on connection: NWConnection) {
+        switch admission {
+        case .paired(let peer):
+            devices.notePaired()
+            advertiser?.restart()
+            documentServer.serve(connection, peer: peer)
+        case .trusted(let peer):
+            documentServer.serve(connection, peer: peer)
         }
     }
 
     private func didUnpair(_ peer: FerryDeviceID) {
         documentServer.disconnect(peer)
         advertiser?.restart()
+    }
+}
+
+/// Connections still in the pairing handshake. Cancelled when the session is released.
+nonisolated private final class HandshakeBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var connections: [UUID: NWConnection] = [:]
+
+    func add(_ connection: NWConnection) -> UUID {
+        let id = UUID()
+        lock.lock()
+        connections[id] = connection
+        lock.unlock()
+        return id
+    }
+
+    func remove(_ id: UUID) {
+        lock.lock()
+        connections[id] = nil
+        lock.unlock()
+    }
+
+    func cancelAll() {
+        lock.lock()
+        let open = Array(connections.values)
+        connections.removeAll()
+        lock.unlock()
+        for connection in open {
+            connection.cancel()
+        }
     }
 }

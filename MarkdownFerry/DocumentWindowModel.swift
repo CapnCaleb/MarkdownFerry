@@ -1,5 +1,7 @@
 import FerryKit
+import Foundation
 import Observation
+import Synchronization
 
 /// A way for one window to fetch and hear about one document.
 ///
@@ -45,6 +47,8 @@ final class DocumentWindowModel {
     @ObservationIgnored private let documentID: DocumentID?
     @ObservationIgnored private let channel: (any DocumentChannel)?
     @ObservationIgnored private let preference: ReadingThemePreference
+    /// Removes the notice handler from `deinit`, which is not on the main actor.
+    nonisolated private let noticeCancel = NoticeCancel()
     @ObservationIgnored private var hash: ContentHash?
     @ObservationIgnored private var pendingHash: ContentHash?
     @ObservationIgnored private var subscription: NoticeSubscription?
@@ -100,9 +104,7 @@ final class DocumentWindowModel {
     func loadIfNeeded() {
         guard !didStart else { return }
         didStart = true
-        Task { [weak self] in
-            await self?.performLoad()
-        }
+        beginLoad()
     }
 
     func retryLoad() {
@@ -110,9 +112,11 @@ final class DocumentWindowModel {
         phase = .loading
         text = nil
         didStart = true
-        Task { [weak self] in
-            await self?.performLoad()
-        }
+        beginLoad()
+    }
+
+    deinit {
+        noticeCancel.cancel()
     }
 
     func reload() async {
@@ -129,7 +133,7 @@ final class DocumentWindowModel {
         }
     }
 
-    private func performLoad() async {
+    private func beginLoad() {
         guard phase == .loading, let documentID, let channel else {
             if phase == .loading {
                 phase = .gone
@@ -138,28 +142,42 @@ final class DocumentWindowModel {
             return
         }
         if subscription == nil {
-            subscription = channel.watchNotices { [weak self] notice in
+            let subscription = channel.watchNotices { [weak self] notice in
                 self?.receive(notice)
             }
+            self.subscription = subscription
+            noticeCancel.store(subscription.cancel)
         }
-        do {
-            let body = try await channel.fetch(documentID)
-            text = body.markdown
-            title = body.displayName
-            hash = body.contentHash
-            phase = .ready
-            reloadFailed = false
-            if let pendingHash, pendingHash != body.contentHash {
-                updateAvailable = true
-            } else {
-                updateAvailable = false
+        Task { [weak self] in
+            do {
+                let body = try await channel.fetch(documentID)
+                self?.applyLoaded(body)
+            } catch let error as FerryClientError {
+                self?.applyFailed(error)
+            } catch {
+                self?.applyFailed(.connectionFailed)
             }
-            self.pendingHash = nil
-        } catch {
-            text = nil
-            phase = .failed
-            failureMessage = Self.message(for: error)
         }
+    }
+
+    private func applyLoaded(_ body: DocumentBody) {
+        text = body.markdown
+        title = body.displayName
+        hash = body.contentHash
+        phase = .ready
+        reloadFailed = false
+        if let pendingHash, pendingHash != body.contentHash {
+            updateAvailable = true
+        } else {
+            updateAvailable = false
+        }
+        pendingHash = nil
+    }
+
+    private func applyFailed(_ error: FerryClientError) {
+        text = nil
+        phase = .failed
+        failureMessage = Self.message(for: error)
     }
 
     private func receive(_ notice: FerryDocumentNotice) {
@@ -190,6 +208,29 @@ final class DocumentWindowModel {
             "This Mac speaks a different version."
         default:
             "The document could not be opened."
+        }
+    }
+}
+
+/// Unregisters a notice handler after the window is released.
+///
+/// `deinit` is not on the main actor, so the handler is removed on the main queue.
+nonisolated private final class NoticeCancel: @unchecked Sendable {
+    private let stored = Mutex<(@MainActor () -> Void)?>(nil)
+
+    func store(_ body: @escaping @MainActor () -> Void) {
+        stored.withLock { $0 = body }
+    }
+
+    func cancel() {
+        let body = stored.withLock { current -> (@MainActor () -> Void)? in
+            let body = current
+            current = nil
+            return body
+        }
+        guard let body else { return }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated(body)
         }
     }
 }

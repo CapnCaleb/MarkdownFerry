@@ -211,6 +211,23 @@ func pairedConnectionStaysOpenForAFetch() async throws {
     }
 }
 
+@Test(.timeLimit(.minutes(1)))
+@MainActor
+func documentServerReleasesWhileServing() async throws {
+    let pair = try await OpenedPair.make()
+    defer { pair.cancel() }
+    weak var weakServer: FerryDocumentServer?
+    do {
+        let registry = VendedDocumentRegistry()
+        let server = FerryDocumentServer(registry: registry)
+        weakServer = server
+        server.serve(pair.serverConnection, peer: FerryDeviceID())
+        try await pair.client.send(.hello())
+        try await Task.sleep(for: TestTiming.poll)
+    }
+    #expect(weakServer == nil)
+}
+
 @Test
 @MainActor
 func documentServerReleases() {

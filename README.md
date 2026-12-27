@@ -1,0 +1,72 @@
+# MarkdownFerry
+
+MarkdownFerry is two apps. The Mac app sits in the menu bar. Drag a markdown or plain-text file onto its window and it vends that file to a paired iPhone or iPad. The viewer finds the Mac on the local network, lists those files, and opens each one in its own window. The text stays in memory. The Mac app never renders markdown.
+
+The Mac app is signed with a Developer ID and notarized. It is not on the App Store. The iPhone and iPad app is free and open source.
+
+## Privacy
+
+A document lives only in memory. Nothing is written to disk, a cache, SwiftData, or state restoration. Backgrounding keeps the text. A force-quit or a memory eviction drops it. A window the system restores after relaunch shows that the document is gone.
+
+Pair once with the six-digit code on the Mac. Both sides remember a long-term key in the Keychain on that device. Later connections use the key and do not ask again. Unpair on either side forgets that key.
+
+While a document window is inactive or in the background, that window covers the page and clears the title, so the app switcher does not show the text. Screenshots of an active window are not blocked. You can select text and copy it. Copy stays on this device. There is no share sheet and no drag-out of the document.
+
+This is meant to be a good citizen, not a high-security vault.
+
+The last reading theme is the only thing stored in UserDefaults, and it is only the theme's name. An open document keeps the theme it had when it was opened.
+
+## Build and run
+
+Open `MarkdownFerry.xcworkspace` in Xcode. The viewer scheme is `MarkdownFerry`. The menu bar scheme is `MarkdownFerryServer`. Both need the iOS 27 and macOS 27 SDKs.
+
+From the repo root:
+
+```sh
+xcodebuild -workspace MarkdownFerry.xcworkspace -scheme MarkdownFerry -destination 'generic/platform=iOS Simulator' build
+xcodebuild -workspace MarkdownFerry.xcworkspace -scheme MarkdownFerryServer -destination 'platform=macOS' build
+```
+
+Run the viewer on an iPhone or iPad simulator, and run the menu bar app on this Mac. FerryKit's tests are `swift test` inside `FerryKit`.
+
+The first time each app looks at the local network, the system asks for permission. Both apps declare that use.
+
+## Pair
+
+1. Launch MarkdownFerryServer. Its window shows a six-digit code. The Dock icon stays hidden. Click the menu bar item to open the same window.
+2. Drag `.md`, `.markdown`, `.txt`, or `.text` files onto that window, or use Add. Each row can be removed. The app reads the file again on every request, so a save on disk is what the phone sees next.
+3. Launch MarkdownFerry on the iPhone or iPad. The Mac appears in the list. Select it and type the code.
+4. Open a document. It gets its own window. Open it again and the viewer fetches the latest copy. Pull to refresh the list, or bring the library back to the foreground.
+5. Unpair from the phone's library or from the Mac's trusted-device list. The next connection needs a new code.
+
+A file opened on the phone itself, with Open File or Open In, is read into memory the same way. The viewer does not keep a bookmark to it.
+
+## License
+
+MarkdownFerry is released under the MIT license. The copyright holder is Caleb. See `LICENSE`.
+
+## Release checklist
+
+- Run the FerryKit tests and both app test schemes. Every screen model has a lifetime test: a weak reference is nil after the owner is released.
+- Leave the Mac app running with no file dropped and no phone connected. Its CPU should stay at idle. There is no timer and no polling loop.
+- Instruments. A 12 second headless Leaks trace of the Debug app (`xcrun xctrace record --template Leaks --time-limit 12s --no-prompt --launch -- MarkdownFerryServer.app`) finished with one snapshot and an empty class map: no leaked objects. Before release, repeat that on the Release build in the Instruments app, because `xctrace export` on Instruments 27 does not list the Leaks table and an Allocations growth check is easier there:
+
+  1. Build the Release app: `xcodebuild -workspace MarkdownFerry.xcworkspace -scheme MarkdownFerryServer -configuration Release -destination 'platform=macOS' build`
+  2. In Xcode, choose Product → Show Build Folder in Finder, and open `Build/Products/Release/MarkdownFerryServer.app`.
+  3. Quit any copy of MarkdownFerryServer that is already running.
+  4. Open Instruments, choose the Leaks template, set the target to that Release app, record for about 20 seconds while the window is idle, and stop.
+  5. Repeat with the Allocations template for about 20 seconds.
+  6. Leaks should list no leaked objects from MarkdownFerry or FerryKit. Allocations should not show a block that keeps growing while the window is idle.
+  7. If Instruments cannot attach, allow your terminal or Xcode under System Settings → Privacy & Security → Developer Tools, then record again.
+
+- Notarize the Mac app. Hardened runtime is on for the MarkdownFerryServer target, including Release. Create a notarytool keychain profile, then run:
+
+  ```sh
+  export MARKDOWNFERRY_TEAM_ID=YOUR_TEAM_ID
+  export MARKDOWNFERRY_NOTARY_PROFILE=YOUR_PROFILE_NAME
+  scripts/release-mac.sh
+  ```
+
+  The script archives with Developer ID signing, exports, submits the app with `xcrun notarytool submit --wait`, staples the ticket, and writes `build/release/MarkdownFerryServer.zip`. The team ID and the profile name come from those two variables. The script does not contain a team ID, an Apple ID, or a password.
+
+- Ship the iPhone and iPad app through App Store Connect. Archive the `MarkdownFerry` scheme in Xcode and upload that archive. It is not notarized with the Mac script.

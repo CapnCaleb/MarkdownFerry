@@ -60,7 +60,7 @@ public final class VendedDocumentRegistry {
         let hash = ContentHash(of: contents.markdown)
         let id = DocumentID()
         let watch = source.watch { [weak self] in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 self?.noteChange(id)
             }
         }

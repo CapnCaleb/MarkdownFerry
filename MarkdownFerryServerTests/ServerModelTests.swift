@@ -18,6 +18,19 @@ func serverDocumentsRelease() {
 
 @Test
 @MainActor
+func serverDevicesReleaseWithAStore() throws {
+    weak var weakDevices: ServerDevices?
+    do {
+        let devices = ServerDevices(pairing: try FerryPairing(store: ServerMemoryKeyStore()))
+        weakDevices = devices
+        #expect(devices.passcode?.digits.count == PairingPasscode.digitCount)
+        devices.notePaired()
+    }
+    #expect(weakDevices == nil)
+}
+
+@Test
+@MainActor
 func serverDevicesRelease() {
     weak var weakDevices: ServerDevices?
     do {

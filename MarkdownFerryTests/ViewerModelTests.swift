@@ -21,6 +21,45 @@ func viewerSessionReleasesWithoutBrowsing() throws {
 
 @Test
 @MainActor
+func macLibraryReleasesAfterItAsksForAPasscode() async throws {
+    weak var weakModel: MacLibraryModel?
+    do {
+        let model = MacLibraryModel(
+            mac: sampleMac,
+            pairing: try FerryPairing(store: ViewerMemoryKeyStore()),
+            deviceName: "iPhone"
+        )
+        weakModel = model
+        await model.connect()
+        #expect(model.phase == .needsPasscode)
+    }
+    #expect(weakModel == nil)
+}
+
+@Test
+@MainActor
+func aWatchingWindowReleases() async {
+    let body = DocumentBody(id: DocumentID(), displayName: "Notes.md", markdown: "hello")
+    let channel = ScriptedChannel(body: body)
+    weak var weakModel: DocumentWindowModel?
+    do {
+        let model = DocumentWindowModel(
+            windowID: DocumentWindowID(),
+            documentID: body.id,
+            channel: channel
+        )
+        weakModel = model
+        model.loadIfNeeded()
+        await waitUntil { model.phase == .ready }
+        #expect(model.text == "hello")
+        channel.push(.changed(id: body.id, contentHash: ContentHash(of: "edited")))
+        #expect(model.updateAvailable)
+    }
+    #expect(weakModel == nil)
+}
+
+@Test
+@MainActor
 func macLibraryReleasesWithoutConnecting() throws {
     weak var weakModel: MacLibraryModel?
     do {

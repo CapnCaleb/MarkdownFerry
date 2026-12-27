@@ -1,3 +1,4 @@
+import Foundation
 import Network
 import Observation
 
@@ -32,13 +33,18 @@ public final class FerryBrowser {
     public private(set) var macs: [DiscoveredMac] = []
     public private(set) var state: State = .idle
 
-    @ObservationIgnored private var browser: NWBrowser?
+    /// The browser is cancelled from `deinit`, which is not on the main actor.
+    nonisolated private let lifetime = BrowserLifetime()
     @ObservationIgnored private let queue = DispatchQueue(label: "com.caleb.markdownferry.browse")
 
     public init() {}
 
+    deinit {
+        lifetime.stop()
+    }
+
     public func start() {
-        guard browser == nil else { return }
+        guard !lifetime.isRunning else { return }
         let parameters = NWParameters()
         parameters.includePeerToPeer = true
         let browser = NWBrowser(
@@ -46,25 +52,22 @@ public final class FerryBrowser {
             using: parameters
         )
         browser.stateUpdateHandler = { [weak self] newState in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 self?.apply(newState)
             }
         }
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             let found = Self.discovered(in: results)
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 self?.macs = found
             }
         }
+        lifetime.store(browser)
         browser.start(queue: queue)
-        self.browser = browser
     }
 
     public func stop() {
-        browser?.stateUpdateHandler = nil
-        browser?.browseResultsChangedHandler = nil
-        browser?.cancel()
-        browser = nil
+        lifetime.stop()
         macs = []
         state = .idle
     }
@@ -98,5 +101,37 @@ public final class FerryBrowser {
             }
             return lhs.name < rhs.name
         }
+    }
+}
+
+/// Holds the `NWBrowser` so `deinit` can cancel it without touching main-actor state.
+private final class BrowserLifetime: @unchecked Sendable {
+    private let lock = NSLock()
+    private var browser: NWBrowser?
+
+    var isRunning: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return browser != nil
+    }
+
+    func store(_ browser: NWBrowser) {
+        lock.lock()
+        let previous = self.browser
+        self.browser = browser
+        lock.unlock()
+        previous?.stateUpdateHandler = nil
+        previous?.browseResultsChangedHandler = nil
+        previous?.cancel()
+    }
+
+    func stop() {
+        lock.lock()
+        let browser = self.browser
+        self.browser = nil
+        lock.unlock()
+        browser?.stateUpdateHandler = nil
+        browser?.browseResultsChangedHandler = nil
+        browser?.cancel()
     }
 }

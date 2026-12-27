@@ -113,7 +113,8 @@ public final class FerryDocumentClient {
 
     private let deviceName: String
     nonisolated private let ferry: FerryConnection
-    private var reader: Task<Void, Never>?
+    /// Cancelled from `deinit`, which is not on the main actor.
+    nonisolated private let reader = ReaderTask()
     private var started = false
     private var closed = false
     private var pending: Pending?
@@ -136,9 +137,22 @@ public final class FerryDocumentClient {
         guard !started else { return }
         started = true
         ferry.start()
-        reader = Task { [weak self] in
-            await self?.readLoop()
-        }
+        let ferry = ferry
+        reader.store(Task { [weak self] in
+            var incoming = ferry.messages.makeAsyncIterator()
+            do {
+                while let message = try await incoming.next() {
+                    if Task.isCancelled { return }
+                    // `deliverIfOpen` returns before the next receive, so this task does not keep the client alive.
+                    guard self?.deliverIfOpen(message) == true else { return }
+                }
+                self?.finish(.connectionClosed)
+            } catch let error as FerryProtocolError {
+                self?.finish(FerryClientError(error))
+            } catch {
+                self?.finish(.connectionFailed)
+            }
+        })
         await acquire()
         defer { release() }
         try await send(.hello(deviceName: deviceName))
@@ -169,14 +183,13 @@ public final class FerryDocumentClient {
         if terminal == nil {
             terminal = .connectionClosed
         }
-        let task = reader
-        reader = nil
         failPending(.connectionClosed)
+        reader.cancel()
         ferry.cancel()
-        task?.cancel()
     }
 
     deinit {
+        reader.cancel()
         ferry.cancel()
     }
 
@@ -234,17 +247,11 @@ public final class FerryDocumentClient {
         }
     }
 
-    private func readLoop() async {
-        var incoming = ferry.messages.makeAsyncIterator()
-        do {
-            while let message = try await incoming.next() {
-                if Task.isCancelled || closed { break }
-                deliver(message)
-            }
-            finish(.connectionClosed)
-        } catch {
-            finish(FerryClientError(error))
-        }
+    /// Applies one message. Returns false when the client is already closed.
+    private func deliverIfOpen(_ message: FerryMessage) -> Bool {
+        guard !closed else { return false }
+        deliver(message)
+        return true
     }
 
     private func deliver(_ message: FerryMessage) {
@@ -402,6 +409,29 @@ extension FerryMessage {
         default:
             throw .malformedMessage
         }
+    }
+}
+
+/// Cancel handle for the read loop. `deinit` runs off the main actor.
+private final class ReaderTask: Sendable {
+    private let task = Mutex<Task<Void, Never>?>(nil)
+
+    func store(_ task: Task<Void, Never>) {
+        let previous = self.task.withLock { stored -> Task<Void, Never>? in
+            let previous = stored
+            stored = task
+            return previous
+        }
+        previous?.cancel()
+    }
+
+    func cancel() {
+        let running = task.withLock { stored -> Task<Void, Never>? in
+            let running = stored
+            stored = nil
+            return running
+        }
+        running?.cancel()
     }
 }
 

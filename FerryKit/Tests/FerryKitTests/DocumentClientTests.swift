@@ -140,6 +140,53 @@ func unpairedMacAsksForThePasscodeWithoutConnecting() async throws {
     #expect(link.hasStoredKey == false)
 }
 
+@Test(.timeLimit(.minutes(1)))
+@MainActor
+func documentClientReleasesWhileReading() async throws {
+    let registry = VendedDocumentRegistry()
+    let server = FerryDocumentServer(registry: registry)
+    let port = try await OpenListener.listen(plainParameters())
+    defer {
+        server.disconnectAll()
+        port.cancel()
+    }
+    let clientConnection = NWConnection(
+        host: "127.0.0.1",
+        port: port.port,
+        using: plainParameters()
+    )
+    weak var weakClient: FerryDocumentClient?
+    do {
+        let client = FerryDocumentClient(connection: clientConnection, deviceName: "iPhone")
+        weakClient = client
+        async let startup: Void = client.start()
+        let accepted = try await port.accept()
+        server.serve(accepted, peer: FerryDeviceID())
+        try await startup
+        #expect(client.listings.isEmpty)
+    }
+    #expect(weakClient == nil)
+}
+
+@Test
+@MainActor
+func macLinkReleasesAfterItAsksForAPasscode() async throws {
+    weak var weakLink: FerryMacLink?
+    do {
+        let pairing = try FerryPairing(store: MemoryPairingKeyStore())
+        let link = FerryMacLink(
+            macID: FerryDeviceID(),
+            endpoint: .hostPort(host: "127.0.0.1", port: 9),
+            pairing: pairing,
+            deviceName: "iPhone"
+        )
+        weakLink = link
+        await link.connect()
+        #expect(link.state == .needsPasscode)
+    }
+    #expect(weakLink == nil)
+}
+
 @Test
 @MainActor
 func documentClientReleasesWithoutASession() {

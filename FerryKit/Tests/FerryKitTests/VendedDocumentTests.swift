@@ -105,6 +105,22 @@ func registryReleasesWhileAWatchIsActive() throws {
 
 #if os(macOS)
 
+@Test
+@MainActor
+func securityScopedSourceReleasesWhileWatching() throws {
+    weak var weakSource: SecurityScopedFileSource?
+    let directory = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appending(path: "Notes.md")
+    try Data("hello\n".utf8).write(to: url)
+    do {
+        let source = try SecurityScopedFileSource(url: url)
+        weakSource = source
+        _ = source.watch {}
+    }
+    #expect(weakSource == nil)
+}
+
 @Test(.timeLimit(.minutes(1)))
 @MainActor
 func securityScopedFileReadsFreshAndNoticesWrites() async throws {

@@ -1,3 +1,4 @@
+import Foundation
 import Network
 import Observation
 
@@ -32,7 +33,8 @@ public final class FerryAdvertiser {
     /// Called on the main actor with a connection that has not been started.
     @ObservationIgnored public var onConnection: @MainActor (NWConnection) -> Void
 
-    @ObservationIgnored private var listener: NWListener?
+    /// The listener is cancelled from `deinit`, which is not on the main actor.
+    nonisolated private let lifetime = ListenerLifetime()
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private let queue = DispatchQueue(label: "com.caleb.markdownferry.advertise")
 
@@ -43,8 +45,12 @@ public final class FerryAdvertiser {
         onConnection = { _ in }
     }
 
+    deinit {
+        lifetime.stop()
+    }
+
     public func start() {
-        guard listener == nil else { return }
+        guard !lifetime.isRunning else { return }
         generation += 1
         let generation = generation
         guard let parameters = makeParameters() else {
@@ -69,13 +75,13 @@ public final class FerryAdvertiser {
             txtRecord: FerryService.record(deviceID: deviceID)
         )
         listener.stateUpdateHandler = { [weak self] newState in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 guard let self, self.generation == generation else { return }
                 self.apply(newState)
             }
         }
         listener.newConnectionHandler = { [weak self] connection in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 guard let self, self.generation == generation else {
                     connection.cancel()
                     return
@@ -83,8 +89,8 @@ public final class FerryAdvertiser {
                 self.onConnection(connection)
             }
         }
+        lifetime.store(listener)
         listener.start(queue: queue)
-        self.listener = listener
     }
 
     /// Stops the current listener and advertises again with ``makeParameters``.
@@ -95,10 +101,7 @@ public final class FerryAdvertiser {
 
     public func stop() {
         generation += 1
-        listener?.stateUpdateHandler = nil
-        listener?.newConnectionHandler = nil
-        listener?.cancel()
-        listener = nil
+        lifetime.stop()
         state = .idle
     }
 
@@ -109,7 +112,7 @@ public final class FerryAdvertiser {
         case .failed:
             state = .failed
         case .cancelled:
-            if listener == nil {
+            if !lifetime.isRunning {
                 state = .idle
             }
         case .setup, .waiting:
@@ -117,5 +120,37 @@ public final class FerryAdvertiser {
         @unknown default:
             break
         }
+    }
+}
+
+/// Holds the `NWListener` so `deinit` can cancel it without touching main-actor state.
+private final class ListenerLifetime: @unchecked Sendable {
+    private let lock = NSLock()
+    private var listener: NWListener?
+
+    var isRunning: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return listener != nil
+    }
+
+    func store(_ listener: NWListener) {
+        lock.lock()
+        let previous = self.listener
+        self.listener = listener
+        lock.unlock()
+        previous?.stateUpdateHandler = nil
+        previous?.newConnectionHandler = nil
+        previous?.cancel()
+    }
+
+    func stop() {
+        lock.lock()
+        let listener = self.listener
+        self.listener = nil
+        lock.unlock()
+        listener?.stateUpdateHandler = nil
+        listener?.newConnectionHandler = nil
+        listener?.cancel()
     }
 }
