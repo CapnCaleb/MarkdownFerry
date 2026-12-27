@@ -17,7 +17,8 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry/DocumentWindowID.swift` | Window identifier. It is not the document text. |
 | `MarkdownFerry/DocumentWindowModel.swift` | Screen model for one document window: fetch, reload offer, and the gone state. |
 | `MarkdownFerry/DocumentWindowView.swift` | One document window's chrome: title, reload, and the gone state. |
-| `MarkdownFerry/DocumentTextView.swift` | Read-only scrolling text. Step 6 replaces this view. |
+| `MarkdownFerry/DocumentTextView.swift` | Document body: rendered markdown, the heading list, and jump requests. |
+| `MarkdownFerry/ReadOnlyDocumentText.swift` | Read-only TextKit 2 text view, theme drawing, and the selection-menu extension point. |
 | `MarkdownFerry/Assets.xcassets` | Viewer asset catalog. |
 
 ## MarkdownFerryServer (macOS menu bar)
@@ -45,7 +46,7 @@ Each file has one owner and one job. Change a file only to do that job.
 
 | File | Job |
 | --- | --- |
-| `FerryKit/Package.swift` | Local package manifest. No third-party dependencies. |
+| `FerryKit/Package.swift` | Local package manifest. swift-markdown is the one dependency. |
 | `FerryKit/Sources/FerryKit/FerryKit.swift` | Shared library shell. |
 | `FerryKit/Sources/FerryKit/FerryProtocol.swift` | Protocol version this build speaks. |
 | `FerryKit/Sources/FerryKit/FerryProtocolError.swift` | Thrown errors at the protocol boundary. |
@@ -65,9 +66,13 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/FerryAdvertiser.swift` | Advertises the Mac and accepts connections. |
 | `FerryKit/Sources/FerryKit/FerryBrowser.swift` | Browses for Macs and reads their device ids. |
 | `FerryKit/Sources/FerryKit/VendedFileSource.swift` | Read and watch seam for one vended file. |
-| `FerryKit/Sources/FerryKit/VendedDocumentRegistry.swift` | In-memory vended-document list, fresh reads, and change events. |
+| `FerryKit/Sources/FerryKit/VendedDocumentRegistry.swift` | In-memory vended-document list, fresh reads, and added, changed, and removed events. |
+| `FerryKit/Sources/FerryKit/DocumentTheme.swift` | Theme value: semantic colors, optional RGBA pairs, and Dynamic Type text styles. |
+| `FerryKit/Sources/FerryKit/MarkdownOutline.swift` | Heading anchors and the reading place matched against an outline. |
+| `FerryKit/Sources/FerryKit/MarkdownPresentation.swift` | Per-run style attribute the viewer turns into a system font and color. |
+| `FerryKit/Sources/FerryKit/RenderedMarkdown.swift` | Parses markdown into an attributed string and a heading outline. |
 | `FerryKit/Sources/FerryKit/SecurityScopedFileSource.swift` | macOS bookmark, fresh read, and file-system watch for one vended file. |
-| `FerryKit/Sources/FerryKit/FerryDocumentServer.swift` | Hello, list, fetch, and change notices on an admitted connection. |
+| `FerryKit/Sources/FerryKit/FerryDocumentServer.swift` | Hello, list, fetch, and added, changed, and removed notices on an admitted connection. |
 | `FerryKit/Sources/FerryKit/FerryDocumentClient.swift` | Viewer side of one admitted connection: hello, list, fetch, and notices. |
 | `FerryKit/Sources/FerryKit/FerryMacLink.swift` | One viewer connection to one Mac: passcode or stored key, then the document list. |
 | `FerryKit/Tests/FerryKitTests/FerryKitTests.swift` | Proves the package tests run. |
@@ -81,6 +86,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Tests/FerryKitTests/VendedDocumentTests.swift` | Fresh reads, change notices, and bookmark watches. |
 | `FerryKit/Tests/FerryKitTests/DocumentServerTests.swift` | List, fetch, notices, hello names, and a connection that stays open after pairing. |
 | `FerryKit/Tests/FerryKitTests/DocumentClientTests.swift` | Viewer list, fetch, notices, and a trusted reconnect. |
+| `FerryKit/Tests/FerryKitTests/MarkdownRenderingTests.swift` | Parsed markdown, the heading outline, and reading-place matching. |
 
 ## Project
 
@@ -105,3 +111,4 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0003-discovery-and-pairing.md` | Bonjour, passcode TLS, and the long-term key. |
 | `docs/decisions/0004-mac-server.md` | Menu bar server, in-memory bookmarks, and live document sessions. |
 | `docs/decisions/0005-ios-browse-and-fetch.md` | Viewer browse, passcode, in-memory windows, and the hello name. |
+| `docs/decisions/0006-renderer.md` | Markdown rendering, the text view, heading navigation, and `documentAdded`. |

@@ -9,4 +9,7 @@ enum ViewerLayout {
     static let documentWidth: CGFloat = 480
     static let documentHeight: CGFloat = 640
     static let passcodeWidth: CGFloat = 220
+    static let outlineIndent: CGFloat = 16
+    static let outlineWidth: CGFloat = 320
+    static let outlineHeight: CGFloat = 360
 }

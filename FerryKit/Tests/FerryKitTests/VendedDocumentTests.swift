@@ -37,17 +37,27 @@ func registryNotifiesWhenTheHashChanges() async throws {
     let log = EventLog(registry)
     await nextTurns(2)
 
+    let added = DocumentListing(
+        id: id,
+        displayName: "Hello.md",
+        contentHash: ContentHash(of: "hello"),
+        modifiedAt: fixedDate
+    )
     source.set(markdown: "hello", modifiedAt: Date(timeIntervalSince1970: 1_700_000_050), notify: true)
     await nextTurns(4)
-    #expect(log.events.isEmpty)
+    #expect(log.events == [.added(added)])
 
     source.set(markdown: "edited", modifiedAt: Date(timeIntervalSince1970: 1_700_000_100), notify: true)
     await nextTurns(4)
-    #expect(log.events == [.changed(id: id, contentHash: ContentHash(of: "edited"))])
+    #expect(log.events == [
+        .added(added),
+        .changed(id: id, contentHash: ContentHash(of: "edited")),
+    ])
 
     #expect(registry.remove(id))
     await nextTurns(2)
     #expect(log.events == [
+        .added(added),
         .changed(id: id, contentHash: ContentHash(of: "edited")),
         .removed(id: id),
     ])

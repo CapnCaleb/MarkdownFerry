@@ -62,8 +62,8 @@ private struct DocumentWindowContent: View {
                     }
                 }
             case .ready:
-                DocumentTextView(text: model.text ?? "")
-                    .overlay(alignment: .top) {
+                DocumentTextView(markdown: model.text ?? "")
+                    .safeAreaBar(edge: .top, spacing: 0) {
                         if model.removed || model.reloadFailed {
                             statusCapsule
                         }

@@ -49,6 +49,8 @@ public enum FerryMessage: Hashable, Sendable {
     case document(DocumentBody)
     case documentChanged(id: DocumentID, contentHash: ContentHash)
     case documentRemoved(id: DocumentID)
+    /// A document the Mac started vending after the list was sent. The row is the whole listing.
+    case documentAdded(DocumentListing)
     case error(FerryMessageError)
 
     /// Hello for ``FerryProtocol/version``. `deviceName` is fitted with ``FerryDeviceName/fitting(_:)``.
@@ -66,6 +68,7 @@ extension FerryMessage: Codable {
         case document
         case documentChanged
         case documentRemoved
+        case documentAdded
         case error
     }
 
@@ -79,6 +82,7 @@ extension FerryMessage: Codable {
         case markdown
         case reason
         case deviceName
+        case modifiedAt
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -109,6 +113,12 @@ extension FerryMessage: Codable {
         case .documentRemoved(let id):
             try container.encode(Kind.documentRemoved, forKey: .kind)
             try container.encode(id, forKey: .id)
+        case .documentAdded(let listing):
+            try container.encode(Kind.documentAdded, forKey: .kind)
+            try container.encode(listing.id, forKey: .id)
+            try container.encode(listing.displayName, forKey: .displayName)
+            try container.encode(listing.contentHash, forKey: .contentHash)
+            try container.encode(listing.modifiedAt, forKey: .modifiedAt)
         case .error(let reason):
             try container.encode(Kind.error, forKey: .kind)
             try container.encode(reason, forKey: .reason)
@@ -146,6 +156,15 @@ extension FerryMessage: Codable {
             )
         case .documentRemoved:
             self = .documentRemoved(id: try container.decode(DocumentID.self, forKey: .id))
+        case .documentAdded:
+            self = .documentAdded(
+                DocumentListing(
+                    id: try container.decode(DocumentID.self, forKey: .id),
+                    displayName: try container.decode(String.self, forKey: .displayName),
+                    contentHash: try container.decode(ContentHash.self, forKey: .contentHash),
+                    modifiedAt: try container.decode(Date.self, forKey: .modifiedAt)
+                )
+            )
         case .error:
             self = .error(try container.decode(FerryMessageError.self, forKey: .reason))
         }

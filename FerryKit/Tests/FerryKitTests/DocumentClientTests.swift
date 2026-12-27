@@ -46,21 +46,36 @@ func clientListsFetchesAndAppliesNotices() async throws {
         ),
     ])
 
+    let secondSource = ScriptedFileSource(markdown: "second", modifiedAt: modifiedAt)
+    let secondID = try registry.add(displayName: "Second.md", locationHint: "Docs", source: secondSource)
+    let added = try await notices.wait(for: 1)
+    #expect(added == [
+        .added(
+            DocumentListing(
+                id: secondID,
+                displayName: "Second.md",
+                contentHash: ContentHash(of: "second"),
+                modifiedAt: modifiedAt
+            )
+        ),
+    ])
+    #expect(client.listings.map(\.id) == [id, secondID])
+
     let first = try await client.fetch(id)
     #expect(first.markdown == "hello")
 
     source.set(markdown: "edited", modifiedAt: modifiedAt, notify: true)
-    let changed = try await notices.wait(for: 1)
-    #expect(changed == [.changed(id: id, contentHash: ContentHash(of: "edited"))])
-    #expect(client.listings.map(\.contentHash) == [ContentHash(of: "edited")])
+    let changed = try await notices.wait(for: 2)
+    #expect(changed.last == .changed(id: id, contentHash: ContentHash(of: "edited")))
+    #expect(client.listings.map(\.contentHash) == [ContentHash(of: "edited"), ContentHash(of: "second")])
 
     let second = try await client.fetch(id)
     #expect(second.markdown == "edited")
 
     #expect(registry.remove(id))
-    let both = try await notices.wait(for: 2)
+    let both = try await notices.wait(for: 3)
     #expect(both.last == .removed(id: id))
-    #expect(client.listings.isEmpty)
+    #expect(client.listings.map(\.id) == [secondID])
 }
 
 @Test(.timeLimit(.minutes(1)))

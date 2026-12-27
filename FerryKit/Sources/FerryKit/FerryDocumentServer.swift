@@ -5,7 +5,7 @@ import Synchronization
 /// Speaks the document protocol on connections that have already been admitted.
 ///
 /// Pairing owns the handshake. This type owns everything after it: hello, list, fetch,
-/// and the changed and removed notices. The connection stays open so a later edit can
+/// and the added, changed, and removed notices. The connection stays open so a later edit can
 /// be pushed. One peer has one connection; a new one replaces the old.
 @MainActor
 public final class FerryDocumentServer {
@@ -127,7 +127,7 @@ public final class FerryDocumentServer {
             } catch {
                 return await pipe.reply(.error(.notFound))
             }
-        case .document, .documentList, .documentChanged, .documentRemoved, .error:
+        case .document, .documentList, .documentChanged, .documentRemoved, .documentAdded, .error:
             return await pipe.reply(.error(.malformedMessage))
         }
     }
@@ -135,6 +135,8 @@ public final class FerryDocumentServer {
     private func broadcast(_ event: VendedDocumentEvent) async {
         let message: FerryMessage
         switch event {
+        case .added(let listing):
+            message = .documentAdded(listing)
         case .changed(let id, let contentHash):
             message = .documentChanged(id: id, contentHash: contentHash)
         case .removed(let id):

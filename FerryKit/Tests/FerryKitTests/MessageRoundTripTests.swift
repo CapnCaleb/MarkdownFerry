@@ -44,6 +44,7 @@ import Testing
         .document(empty),
         .documentChanged(id: id, contentHash: body.contentHash),
         .documentRemoved(id: id),
+        .documentAdded(listing),
         .error(.notFound),
         .error(.unsupportedVersion),
         .error(.malformedMessage),

@@ -16,8 +16,10 @@ public struct VendedDocument: Identifiable, Equatable, Sendable {
 
 /// A change a connected viewer needs to hear about.
 ///
-/// ``changed`` carries the new hash, not the text. The viewer fetches when it wants the bytes.
+/// ``added`` is the listing, not the text. ``changed`` carries the new hash, not the text.
+/// The viewer fetches when it wants the bytes.
 public enum VendedDocumentEvent: Equatable, Sendable {
+    case added(DocumentListing)
     case changed(id: DocumentID, contentHash: ContentHash)
     case removed(id: DocumentID)
 }
@@ -73,6 +75,7 @@ public final class VendedDocumentRegistry {
         )
         entries.append(entry)
         documents.append(entry.summary)
+        eventsContinuation.yield(.added(entry.lastListing))
         return id
     }
 

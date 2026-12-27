@@ -2,8 +2,9 @@ import Foundation
 import Network
 import Synchronization
 
-/// A change or removal the Mac pushed after the list.
+/// A document the Mac started vending, or a change or removal, after the viewer said hello.
 public enum FerryDocumentNotice: Equatable, Sendable {
+    case added(DocumentListing)
     case changed(id: DocumentID, contentHash: ContentHash)
     case removed(id: DocumentID)
 }
@@ -128,6 +129,9 @@ public final class FerryDocumentClient {
     }
 
     /// Sends hello, then loads the list. Later notices update ``listings`` and ``onNotice``.
+    ///
+    /// The list is installed when it arrives, before this method resumes, so a notice that
+    /// follows it on the wire is not overwritten.
     public func start() async throws(FerryClientError) {
         guard !started else { return }
         started = true
@@ -138,18 +142,16 @@ public final class FerryDocumentClient {
         await acquire()
         defer { release() }
         try await send(.hello(deviceName: deviceName))
-        let rows = try await collectList()
-        listings = rows
+        try await collectList()
     }
 
-    /// Asks for the list again. The returned rows replace ``listings``.
+    /// Asks for the list again. The returned rows are ``listings`` after that reply and any notice that followed it.
     public func list() async throws(FerryClientError) -> [DocumentListing] {
         guard started, !closed else { throw .connectionClosed }
         await acquire()
         defer { release() }
-        let rows = try await collectList()
-        listings = rows
-        return rows
+        try await collectList()
+        return listings
     }
 
     /// Reads `id` from the Mac. The text is returned and not stored.
@@ -178,9 +180,9 @@ public final class FerryDocumentClient {
         ferry.cancel()
     }
 
-    private func collectList() async throws(FerryClientError) -> [DocumentListing] {
+    private func collectList() async throws(FerryClientError) {
         try await send(.listDocuments)
-        return try await waitForList()
+        try await waitForList()
     }
 
     private func send(_ message: FerryMessage) async throws(FerryClientError) {
@@ -191,13 +193,14 @@ public final class FerryDocumentClient {
         }
     }
 
-    private func waitForList() async throws(FerryClientError) -> [DocumentListing] {
+    private func waitForList() async throws(FerryClientError) {
         if let terminal { throw terminal }
         if let matched = dequeue() {
-            return try matched.listRows()
+            _ = try matched.listRows()
+            return
         }
         do {
-            return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[DocumentListing], any Error>) in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 if let terminal {
                     continuation.resume(throwing: terminal)
                     return
@@ -246,26 +249,41 @@ public final class FerryDocumentClient {
 
     private func deliver(_ message: FerryMessage) {
         switch message {
+        case .documentAdded(let listing):
+            note(.added(listing))
         case .documentChanged(let id, let contentHash):
             note(.changed(id: id, contentHash: contentHash))
         case .documentRemoved(let id):
             note(.removed(id: id))
-        case .documentList, .document, .error, .hello, .listDocuments, .fetchDocument:
-            guard inbox.count < Self.maximumQueuedResponses else {
-                finish(.malformedMessage)
-                ferry.cancel()
-                return
-            }
-            if pending == nil {
-                inbox.append(message)
-            } else if !satisfy(message) {
-                inbox.append(message)
-            }
+        case .documentList(let rows):
+            listings = rows
+            enqueueOrSatisfy(message)
+        case .document, .error, .hello, .listDocuments, .fetchDocument:
+            enqueueOrSatisfy(message)
+        }
+    }
+
+    private func enqueueOrSatisfy(_ message: FerryMessage) {
+        guard inbox.count < Self.maximumQueuedResponses else {
+            finish(.malformedMessage)
+            ferry.cancel()
+            return
+        }
+        if pending == nil {
+            inbox.append(message)
+        } else if !satisfy(message) {
+            inbox.append(message)
         }
     }
 
     private func note(_ notice: FerryDocumentNotice) {
         switch notice {
+        case .added(let listing):
+            if let index = listings.firstIndex(where: { $0.id == listing.id }) {
+                listings[index] = listing
+            } else {
+                listings.append(listing)
+            }
         case .changed(let id, let contentHash):
             guard let index = listings.firstIndex(where: { $0.id == id }) else { break }
             let row = listings[index]
@@ -285,9 +303,9 @@ public final class FerryDocumentClient {
     private func satisfy(_ message: FerryMessage) -> Bool {
         guard let pending else { return false }
         switch (pending, message) {
-        case (.list(let reply), .documentList(let rows)):
+        case (.list(let reply), .documentList):
             self.pending = nil
-            reply.succeed(rows)
+            reply.succeed(())
             return true
         case (.fetch(let id, let reply), .document(let body)) where body.id == id:
             self.pending = nil
@@ -349,7 +367,7 @@ public final class FerryDocumentClient {
 
 extension FerryDocumentClient {
     fileprivate enum Pending {
-        case list(Reply<[DocumentListing]>)
+        case list(Reply<Void>)
         case fetch(DocumentID, Reply<DocumentBody>)
 
         func fail(_ error: FerryClientError) {

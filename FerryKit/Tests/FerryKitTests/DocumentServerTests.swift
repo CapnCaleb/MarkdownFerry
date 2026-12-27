@@ -35,6 +35,16 @@ func serverListsFetchesAndPushesOnOneConnection() async throws {
         ),
     ]))
 
+    let extra = ScriptedFileSource(markdown: "extra", modifiedAt: fixedServerDate)
+    let extraID = try registry.add(displayName: "Extra.md", locationHint: "Docs", source: extra)
+    let added = try await inbox.next(within: TestTiming.message)
+    #expect(added == .documentAdded(DocumentListing(
+        id: extraID,
+        displayName: "Extra.md",
+        contentHash: ContentHash(of: "extra"),
+        modifiedAt: fixedServerDate
+    )))
+
     try await pair.client.send(.fetchDocument(id: id))
     let fetched = try await inbox.next(within: TestTiming.message)
     #expect(fetched == .document(DocumentBody(id: id, displayName: "Hello.md", markdown: "hello")))
@@ -57,8 +67,24 @@ func serverListsFetchesAndPushesOnOneConnection() async throws {
     #expect(removed == .documentRemoved(id: id))
 
     try await pair.client.send(.listDocuments)
-    let empty = try await inbox.next(within: TestTiming.message)
-    #expect(empty == .documentList([]))
+    let remaining = try await inbox.next(within: TestTiming.message)
+    #expect(remaining == .documentList([
+        DocumentListing(
+            id: extraID,
+            displayName: "Extra.md",
+            contentHash: ContentHash(of: "extra"),
+            modifiedAt: fixedServerDate
+        ),
+    ]))
+
+    try await pair.client.send(.documentAdded(DocumentListing(
+        id: DocumentID(),
+        displayName: "Nope.md",
+        contentHash: ContentHash(of: "nope"),
+        modifiedAt: fixedServerDate
+    )))
+    let rejected = try await inbox.next(within: TestTiming.message)
+    #expect(rejected == .error(.malformedMessage))
 }
 
 @Test(.timeLimit(.minutes(1)))

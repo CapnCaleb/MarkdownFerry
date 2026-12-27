@@ -105,6 +105,34 @@ func aNoticeForAnotherDocumentDoesNotOfferAReload() async {
 
 @Test
 @MainActor
+func anAddedDocumentDoesNotReplaceOpenText() async {
+    let body = DocumentBody(id: DocumentID(), displayName: "Notes.md", markdown: "hello")
+    let channel = ScriptedChannel(body: body)
+    let model = DocumentWindowModel(windowID: DocumentWindowID(), documentID: body.id, channel: channel)
+    model.loadIfNeeded()
+    await waitUntil { model.phase == .ready }
+    channel.push(.added(DocumentListing(
+        id: DocumentID(),
+        displayName: "Other.md",
+        contentHash: ContentHash(of: "other"),
+        modifiedAt: Date(timeIntervalSince1970: 1_700_000_000)
+    )))
+    #expect(model.text == "hello")
+    #expect(!model.updateAvailable)
+    #expect(!model.removed)
+}
+
+@Test
+@MainActor
+func selectionMenuAddsActionsOnlyForANonEmptySelection() {
+    let clip = SelectionMenuAction(title: "Clip", systemImage: "doc.on.clipboard") { _ in }
+    #expect(SelectionMenu.actions(from: [], selectedText: "hello").isEmpty)
+    #expect(SelectionMenu.actions(from: [clip], selectedText: "").isEmpty)
+    #expect(SelectionMenu.actions(from: [clip], selectedText: "hello").map(\.title) == ["Clip"])
+}
+
+@Test
+@MainActor
 func unpairedMacAsksForAPasscode() async throws {
     let model = MacLibraryModel(
         mac: sampleMac,

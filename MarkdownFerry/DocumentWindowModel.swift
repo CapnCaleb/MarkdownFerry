@@ -139,6 +139,8 @@ final class DocumentWindowModel {
             guard id == documentID else { return }
             removed = true
             updateAvailable = false
+        case .added:
+            break
         }
     }
 

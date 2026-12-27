@@ -5,7 +5,7 @@ import Observation
 /// One viewer's connection to one Mac: passcode or stored key, then the document list.
 ///
 /// The text of a document is not kept here. ``fetch(_:)`` reads it from the Mac and returns it.
-/// Change notices update ``listings`` and any handlers. Nothing is polled.
+/// Added, changed, and removed notices update ``listings`` and any handlers. Nothing is polled.
 @MainActor
 @Observable
 public final class FerryMacLink {
