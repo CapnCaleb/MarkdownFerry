@@ -1,18 +1,17 @@
 import SwiftUI
-import FerryKit
 
 @main
 struct MarkdownFerryApp: App {
     @State private var session = ViewerSession()
 
-    init() {
-        _ = FerryKit.moduleName
-    }
-
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environment(session)
+            MacBrowserView(session: session)
         }
+
+        WindowGroup(for: DocumentWindowID.self) { $windowID in
+            DocumentWindowView(session: session, windowID: windowID)
+        }
+        .defaultSize(width: ViewerLayout.documentWidth, height: ViewerLayout.documentHeight)
     }
 }

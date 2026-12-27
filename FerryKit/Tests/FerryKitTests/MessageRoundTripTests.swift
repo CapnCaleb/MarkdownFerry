@@ -15,7 +15,8 @@ import Testing
     #expect(throws: FerryProtocolError.unsupportedVersion(offered: 2)) {
         try FerryProtocol.accept(version: 2)
     }
-    #expect(FerryMessage.hello() == .hello(protocolVersion: FerryProtocol.version))
+    #expect(FerryMessage.hello() == .hello(protocolVersion: FerryProtocol.version, deviceName: ""))
+    #expect(FerryMessage.hello(deviceName: "  iPhone\n") == .hello(protocolVersion: FerryProtocol.version, deviceName: "iPhone"))
 }
 
 @Test func messagesRoundTrip() throws {
@@ -32,8 +33,9 @@ import Testing
     )
     let empty = DocumentBody(id: other, displayName: "empty.md", markdown: "")
     let messages: [FerryMessage] = [
-        .hello(protocolVersion: FerryProtocol.version),
-        .hello(protocolVersion: 99),
+        .hello(protocolVersion: FerryProtocol.version, deviceName: ""),
+        .hello(protocolVersion: FerryProtocol.version, deviceName: "iPhone"),
+        .hello(protocolVersion: 99, deviceName: ""),
         .listDocuments,
         .documentList([]),
         .documentList([listing]),
@@ -56,8 +58,11 @@ import Testing
 }
 
 @Test func wireJSONUsesAKindDiscriminator() throws {
-    let hello = try FerryMessageCodec.encode(.hello(protocolVersion: 1))
-    #expect(String(decoding: hello, as: UTF8.self) == #"{"kind":"hello","protocolVersion":1}"#)
+    let hello = try FerryMessageCodec.encode(.hello(protocolVersion: 1, deviceName: ""))
+    #expect(String(decoding: hello, as: UTF8.self) == #"{"deviceName":"","kind":"hello","protocolVersion":1}"#)
+
+    let named = try FerryMessageCodec.encode(.hello(protocolVersion: 1, deviceName: "iPhone"))
+    #expect(String(decoding: named, as: UTF8.self) == #"{"deviceName":"iPhone","kind":"hello","protocolVersion":1}"#)
 
     let list = try FerryMessageCodec.encode(.listDocuments)
     #expect(String(decoding: list, as: UTF8.self) == #"{"kind":"listDocuments"}"#)

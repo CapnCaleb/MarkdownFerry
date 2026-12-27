@@ -40,6 +40,9 @@ final class ServerSession {
             devices.onUnpair = { [weak self] peer in
                 self?.didUnpair(peer)
             }
+            documentServer.onHello = { [weak self] peer, name in
+                self?.devices.remember(name, for: peer)
+            }
             if advertise {
                 publish(pairing: stored, devices: devices)
             }

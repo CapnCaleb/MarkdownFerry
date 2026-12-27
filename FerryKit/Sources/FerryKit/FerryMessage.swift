@@ -41,7 +41,8 @@ public enum FerryMessageError: String, Codable, Sendable, Hashable {
 
 /// One ferry message. The codec turns this into the frame payload.
 public enum FerryMessage: Hashable, Sendable {
-    case hello(protocolVersion: UInt16)
+    /// `deviceName` is the viewer's name. Empty means the sender has no name to show.
+    case hello(protocolVersion: UInt16, deviceName: String)
     case listDocuments
     case documentList([DocumentListing])
     case fetchDocument(id: DocumentID)
@@ -50,9 +51,9 @@ public enum FerryMessage: Hashable, Sendable {
     case documentRemoved(id: DocumentID)
     case error(FerryMessageError)
 
-    /// Hello for ``FerryProtocol/version``.
-    public static func hello() -> FerryMessage {
-        .hello(protocolVersion: FerryProtocol.version)
+    /// Hello for ``FerryProtocol/version``. `deviceName` is fitted with ``FerryDeviceName/fitting(_:)``.
+    public static func hello(deviceName: String = "") -> FerryMessage {
+        .hello(protocolVersion: FerryProtocol.version, deviceName: FerryDeviceName.fitting(deviceName))
     }
 }
 
@@ -77,14 +78,16 @@ extension FerryMessage: Codable {
         case contentHash
         case markdown
         case reason
+        case deviceName
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
-        case .hello(let protocolVersion):
+        case .hello(let protocolVersion, let deviceName):
             try container.encode(Kind.hello, forKey: .kind)
             try container.encode(protocolVersion, forKey: .protocolVersion)
+            try container.encode(deviceName, forKey: .deviceName)
         case .listDocuments:
             try container.encode(Kind.listDocuments, forKey: .kind)
         case .documentList(let documents):
@@ -117,7 +120,8 @@ extension FerryMessage: Codable {
         switch try container.decode(Kind.self, forKey: .kind) {
         case .hello:
             let protocolVersion = try container.decode(UInt16.self, forKey: .protocolVersion)
-            self = .hello(protocolVersion: protocolVersion)
+            let deviceName = try container.decode(String.self, forKey: .deviceName)
+            self = .hello(protocolVersion: protocolVersion, deviceName: deviceName)
         case .listDocuments:
             self = .listDocuments
         case .documentList:

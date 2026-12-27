@@ -63,6 +63,35 @@ func serverListsFetchesAndPushesOnOneConnection() async throws {
 
 @Test(.timeLimit(.minutes(1)))
 @MainActor
+func serverReportsTheHelloName() async throws {
+    let server = FerryDocumentServer(registry: VendedDocumentRegistry())
+    let pair = try await OpenedPair.make()
+    defer {
+        server.disconnectAll()
+        pair.cancel()
+    }
+    let peer = FerryDeviceID()
+    let box = HelloName()
+    server.onHello = { id, name in
+        box.peer = id
+        box.name = name
+    }
+    server.serve(pair.serverConnection, peer: peer)
+    let inbox = Inbox(connection: pair.client)
+    try await pair.client.send(.hello(protocolVersion: FerryProtocol.version, deviceName: "   "))
+    try await pair.client.send(.listDocuments)
+    _ = try await inbox.next(within: TestTiming.message)
+    #expect(box.name == nil)
+
+    try await pair.client.send(.hello(protocolVersion: FerryProtocol.version, deviceName: "  Reader \n"))
+    try await pair.client.send(.listDocuments)
+    _ = try await inbox.next(within: TestTiming.message)
+    #expect(box.peer == peer)
+    #expect(box.name == "Reader")
+}
+
+@Test(.timeLimit(.minutes(1)))
+@MainActor
 func serverRefusesAnotherProtocolVersion() async throws {
     let server = FerryDocumentServer(registry: VendedDocumentRegistry())
     let pair = try await OpenedPair.make()
@@ -72,7 +101,7 @@ func serverRefusesAnotherProtocolVersion() async throws {
     }
     server.serve(pair.serverConnection, peer: FerryDeviceID())
     let inbox = Inbox(connection: pair.client)
-    try await pair.client.send(.hello(protocolVersion: 0))
+    try await pair.client.send(.hello(protocolVersion: 0, deviceName: ""))
     let reply = try await inbox.next(within: TestTiming.message)
     #expect(reply == .error(.unsupportedVersion))
     await #expect(throws: FerryProtocolError.connectionClosed) {
@@ -169,6 +198,12 @@ func documentServerReleases() {
 }
 
 private let fixedServerDate = Date(timeIntervalSince1970: 1_700_000_000)
+
+@MainActor
+private final class HelloName {
+    var peer: FerryDeviceID?
+    var name: String?
+}
 
 private func plainLoopback() -> NWParameters {
     let parameters = FerryTransport.parameters()

@@ -25,7 +25,7 @@ func loopbackListsAndFetches() async throws {
     let server = Task {
         var incoming = pair.server.messages.makeAsyncIterator()
         let hello = try #require(try await incoming.next())
-        guard case .hello(let version) = hello else {
+        guard case .hello(let version, _) = hello else {
             Issue.record("Expected hello, got \(hello)")
             return
         }

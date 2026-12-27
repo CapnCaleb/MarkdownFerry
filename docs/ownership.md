@@ -6,9 +6,18 @@ Each file has one owner and one job. Change a file only to do that job.
 
 | File | Job |
 | --- | --- |
-| `MarkdownFerry/MarkdownFerryApp.swift` | Viewer scene. Holds the browse session. Links FerryKit. |
-| `MarkdownFerry/ContentView.swift` | Empty viewer screen. |
-| `MarkdownFerry/ViewerSession.swift` | Starts Bonjour browse. No device list yet. |
+| `MarkdownFerry/MarkdownFerryApp.swift` | Viewer scenes: the Mac browser, and one window per opened document. Links FerryKit. |
+| `MarkdownFerry/ViewerSession.swift` | Browse, pairing, per-Mac libraries, and the in-memory map of open window ids. |
+| `MarkdownFerry/ViewerDeviceName.swift` | The name this install sends in hello. |
+| `MarkdownFerry/ViewerLayout.swift` | Spacing shared by the viewer screens. |
+| `MarkdownFerry/MacBrowserView.swift` | Main window: discovered Macs, and the selected Mac's library. |
+| `MarkdownFerry/MacLibraryModel.swift` | Screen model for one Mac: connect, passcode, document list, unpair. |
+| `MarkdownFerry/MacLibraryView.swift` | One Mac's documents, passcode prompt, and unpair. |
+| `MarkdownFerry/PasscodeEntryView.swift` | The six-digit code the Mac is showing. |
+| `MarkdownFerry/DocumentWindowID.swift` | Window identifier. It is not the document text. |
+| `MarkdownFerry/DocumentWindowModel.swift` | Screen model for one document window: fetch, reload offer, and the gone state. |
+| `MarkdownFerry/DocumentWindowView.swift` | One document window's chrome: title, reload, and the gone state. |
+| `MarkdownFerry/DocumentTextView.swift` | Read-only scrolling text. Step 6 replaces this view. |
 | `MarkdownFerry/Assets.xcassets` | Viewer asset catalog. |
 
 ## MarkdownFerryServer (macOS menu bar)
@@ -18,13 +27,19 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerryServer/MarkdownFerryServerApp.swift` | Menu bar window, hidden Dock icon, and the server window scene. |
 | `MarkdownFerryServer/ServerWindowView.swift` | Server window: vended files, trusted devices, and the drop target. Renders no markdown. |
 | `MarkdownFerryServer/ServerDocumentsView.swift` | Vended-file list, remove controls, and the import button. |
-| `MarkdownFerryServer/ServerDevicesView.swift` | Current passcode and the trusted-device list with unpair. |
+| `MarkdownFerryServer/ServerDevicesView.swift` | Current passcode and the trusted-device list with unpair. Shows a hello name when it has one. |
 | `MarkdownFerryServer/ServerDocuments.swift` | Screen model for the vended-file list. Bookmarks stay in memory. |
-| `MarkdownFerryServer/ServerDevices.swift` | Screen model for the passcode and trusted devices. |
+| `MarkdownFerryServer/ServerDevices.swift` | Screen model for the passcode and trusted devices, named from hello. |
 | `MarkdownFerryServer/ServerSession.swift` | Pairing, Bonjour, and document sessions. Admitted connections stay open. |
 | `MarkdownFerryServer/VendedFileRules.swift` | Which files can be vended, and how a row names them. |
 | `MarkdownFerryServer/Assets.xcassets` | Server asset catalog. |
 | `MarkdownFerryServerTests/ServerModelTests.swift` | Lifetime tests for the three screen models, and file-kind checks. |
+
+## MarkdownFerryTests
+
+| File | Job |
+| --- | --- |
+| `MarkdownFerryTests/ViewerModelTests.swift` | Lifetime tests for the viewer screen models, and the in-memory window rules. |
 
 ## FerryKit
 
@@ -43,15 +58,18 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/FerryConnection.swift` | Sends and receives typed messages on an `NWConnection`. |
 | `FerryKit/Sources/FerryKit/FerryService.swift` | Bonjour service type, instance-name limit, and device-id TXT record. |
 | `FerryKit/Sources/FerryKit/FerryDeviceID.swift` | Stable id of one install. |
+| `FerryKit/Sources/FerryKit/FerryDeviceName.swift` | Trims the device name hello carries. |
 | `FerryKit/Sources/FerryKit/PairingKeyStore.swift` | Keychain protocol and the this-device-only generic-password store. |
 | `FerryKit/Sources/FerryKit/PairingTranscript.swift` | Bytes of one passcode pairing exchange. |
-| `FerryKit/Sources/FerryKit/FerryPairing.swift` | Passcode, TLS pre-shared keys, trust, and unpair. |
+| `FerryKit/Sources/FerryKit/FerryPairing.swift` | Passcode, TLS pre-shared keys, trust, device name, and unpair. |
 | `FerryKit/Sources/FerryKit/FerryAdvertiser.swift` | Advertises the Mac and accepts connections. |
 | `FerryKit/Sources/FerryKit/FerryBrowser.swift` | Browses for Macs and reads their device ids. |
 | `FerryKit/Sources/FerryKit/VendedFileSource.swift` | Read and watch seam for one vended file. |
 | `FerryKit/Sources/FerryKit/VendedDocumentRegistry.swift` | In-memory vended-document list, fresh reads, and change events. |
 | `FerryKit/Sources/FerryKit/SecurityScopedFileSource.swift` | macOS bookmark, fresh read, and file-system watch for one vended file. |
 | `FerryKit/Sources/FerryKit/FerryDocumentServer.swift` | Hello, list, fetch, and change notices on an admitted connection. |
+| `FerryKit/Sources/FerryKit/FerryDocumentClient.swift` | Viewer side of one admitted connection: hello, list, fetch, and notices. |
+| `FerryKit/Sources/FerryKit/FerryMacLink.swift` | One viewer connection to one Mac: passcode or stored key, then the document list. |
 | `FerryKit/Tests/FerryKitTests/FerryKitTests.swift` | Proves the package tests run. |
 | `FerryKit/Tests/FerryKitTests/MessageRoundTripTests.swift` | Message and header round trips. |
 | `FerryKit/Tests/FerryKitTests/FramingTests.swift` | Split, coalesced, oversize, and malformed frames. |
@@ -59,17 +77,18 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Tests/FerryKitTests/InProcessSupport.swift` | Loopback listener and raw socket helpers for the tests. |
 | `FerryKit/Tests/FerryKitTests/MemoryPairingKeyStore.swift` | In-memory `PairingKeyStore` for tests. |
 | `FerryKit/Tests/FerryKitTests/DiscoveryTests.swift` | Service name, TXT record, passcode shape, and device id. |
-| `FerryKit/Tests/FerryKitTests/PairingTests.swift` | Passcode TLS, stored-key reconnect, and unpair over loopback. |
+| `FerryKit/Tests/FerryKitTests/PairingTests.swift` | Passcode TLS, stored-key reconnect, device name, and unpair over loopback. |
 | `FerryKit/Tests/FerryKitTests/VendedDocumentTests.swift` | Fresh reads, change notices, and bookmark watches. |
-| `FerryKit/Tests/FerryKitTests/DocumentServerTests.swift` | List, fetch, notices, and a connection that stays open after pairing. |
+| `FerryKit/Tests/FerryKitTests/DocumentServerTests.swift` | List, fetch, notices, hello names, and a connection that stays open after pairing. |
+| `FerryKit/Tests/FerryKitTests/DocumentClientTests.swift` | Viewer list, fetch, notices, and a trusted reconnect. |
 
 ## Project
 
 | File | Job |
 | --- | --- |
 | `MarkdownFerry.xcworkspace` | Holds the Xcode project and the FerryKit package. |
-| `MarkdownFerry.xcodeproj/project.xcproj` | Two app targets, the FerryKit dependency, and build settings. |
-| `MarkdownFerry.xcodeproj/xcshareddata/xcschemes/MarkdownFerry.xcscheme` | Builds and runs the viewer. |
+| `MarkdownFerry.xcodeproj/project.xcproj` | App targets, the FerryKit dependency, and build settings. |
+| `MarkdownFerry.xcodeproj/xcshareddata/xcschemes/MarkdownFerry.xcscheme` | Builds, tests, and runs the viewer. |
 | `MarkdownFerry.xcodeproj/xcshareddata/xcschemes/MarkdownFerryServer.xcscheme` | Builds, tests, and runs the menu bar server. |
 | `Config/MarkdownFerry-Info.plist` | Viewer local-network usage string and Bonjour service list. |
 | `Config/MarkdownFerryServer-Info.plist` | Server local-network usage string and Bonjour service list. |
@@ -85,3 +104,4 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0002-protocol.md` | Protocol, framing, and connection decision. |
 | `docs/decisions/0003-discovery-and-pairing.md` | Bonjour, passcode TLS, and the long-term key. |
 | `docs/decisions/0004-mac-server.md` | Menu bar server, in-memory bookmarks, and live document sessions. |
+| `docs/decisions/0005-ios-browse-and-fetch.md` | Viewer browse, passcode, in-memory windows, and the hello name. |

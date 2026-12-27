@@ -16,6 +16,11 @@ public final class FerryDocumentServer {
     nonisolated private let events: EventTask
     nonisolated private let opened = Mutex<[ObjectIdentifier: FerryConnection]>([:])
 
+    /// Called when a peer's hello is accepted and the name is not blank.
+    ///
+    /// The name is already fitted. The Mac shows it for that trusted device.
+    public var onHello: (@MainActor (FerryDeviceID, String) -> Void)?
+
     public init(registry: VendedDocumentRegistry) {
         self.registry = registry
         let events = EventTask()
@@ -94,10 +99,14 @@ public final class FerryDocumentServer {
     /// `false` means the session should close.
     private func handle(_ message: FerryMessage, peer: FerryDeviceID, pipe: PeerPipe) async -> Bool {
         switch message {
-        case .hello(let version):
+        case .hello(let version, let deviceName):
             do {
                 try FerryProtocol.accept(version: version)
                 sessions[peer]?.greeted = true
+                let name = FerryDeviceName.fitting(deviceName)
+                if !name.isEmpty {
+                    onHello?(peer, name)
+                }
                 return true
             } catch {
                 _ = await pipe.reply(.error(.unsupportedVersion))

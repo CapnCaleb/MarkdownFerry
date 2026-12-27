@@ -121,6 +121,43 @@ public final class FerryPairing: Sendable {
         )
     }
 
+    /// Starts a connection that already uses ``trustedParameters(for:)``.
+    ///
+    /// Reads no application bytes. The connection stays open so the caller can hand it to
+    /// ``FerryConnection``. `connection` must not be started yet.
+    public func connectTrusted(on connection: NWConnection) async throws(PairingError) {
+        try await PairingChannel.ready(connection)
+    }
+
+    /// Whether a long-term key for `peer` is stored.
+    public func isPaired(with peer: FerryDeviceID) throws(PairingError) -> Bool {
+        try sharedKey(for: peer) != nil
+    }
+
+    /// The name `peer` sent in hello, if one was stored.
+    public func deviceName(for peer: FerryDeviceID) throws(PairingError) -> String? {
+        let data: Data?
+        do {
+            data = try store.data(for: PairingAccount.name(peer))
+        } catch {
+            throw .storeFailed
+        }
+        guard let data else { return nil }
+        let name = FerryDeviceName.fitting(String(decoding: data, as: UTF8.self))
+        return name.isEmpty ? nil : name
+    }
+
+    /// Remembers the name from hello. A blank name is ignored.
+    public func rememberDeviceName(_ name: String, for peer: FerryDeviceID) throws(PairingError) {
+        let fitted = FerryDeviceName.fitting(name)
+        guard !fitted.isEmpty else { return }
+        do {
+            try store.set(Data(fitted.utf8), for: PairingAccount.name(peer))
+        } catch {
+            throw .storeFailed
+        }
+    }
+
     /// Viewer stack for a Mac this device has already paired with.
     ///
     /// The PSK identity is this device's id. The Mac's listener selects the key it stored for that id.
@@ -147,10 +184,11 @@ public final class FerryPairing: Sendable {
         return accounts.compactMap(PairingAccount.peerID)
     }
 
-    /// Deletes the long-term key for `peer`. The peer then has to pass a new passcode.
+    /// Deletes the long-term key and the stored name for `peer`. The peer then has to pass a new passcode.
     public func unpair(_ peer: FerryDeviceID) throws(PairingError) {
         do {
             try store.remove(PairingAccount.peer(peer))
+            try store.remove(PairingAccount.name(peer))
         } catch {
             throw .storeFailed
         }
@@ -268,9 +306,14 @@ public final class FerryPairing: Sendable {
 private enum PairingAccount {
     static let device = "device"
     static let peerPrefix = "peer."
+    static let namePrefix = "name."
 
     static func peer(_ id: FerryDeviceID) -> String {
         peerPrefix + id.rawValue.uuidString
+    }
+
+    static func name(_ id: FerryDeviceID) -> String {
+        namePrefix + id.rawValue.uuidString
     }
 
     static func peerID(_ account: String) -> FerryDeviceID? {

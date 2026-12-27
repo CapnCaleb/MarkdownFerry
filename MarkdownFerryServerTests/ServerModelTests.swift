@@ -70,6 +70,18 @@ func locationHintIsRelativeToHome() {
 
 @Test
 @MainActor
+func trustedDeviceLabelUsesTheHelloName() {
+    let peer = FerryDeviceID()
+    let named = TrustedDevice(id: peer, name: "iPhone")
+    #expect(named.label == "iPhone")
+    #expect(named.showsName)
+    let bare = TrustedDevice(id: peer, name: "")
+    #expect(bare.label == peer.rawValue.uuidString)
+    #expect(!bare.showsName)
+}
+
+@Test
+@MainActor
 func unpairForwardsTheDevice() throws {
     let devices = ServerDevices(pairing: try FerryPairing(store: ServerMemoryKeyStore()))
     let peer = FerryDeviceID()

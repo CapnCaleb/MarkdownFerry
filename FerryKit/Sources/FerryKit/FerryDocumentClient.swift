@@ -1,0 +1,413 @@
+import Foundation
+import Network
+import Synchronization
+
+/// A change or removal the Mac pushed after the list.
+public enum FerryDocumentNotice: Equatable, Sendable {
+    case changed(id: DocumentID, contentHash: ContentHash)
+    case removed(id: DocumentID)
+}
+
+/// Failures the viewer can act on while talking to one Mac.
+public enum FerryClientError: Error, Equatable, Sendable, CustomStringConvertible {
+    case invalidPasscode
+    case notPaired
+    case handshakeFailed
+    case storeFailed
+    case notFound
+    case unsupportedVersion
+    case malformedMessage
+    case frameTooLarge
+    case connectionClosed
+    case connectionFailed
+    /// The Mac that answered the passcode is not the Mac that was selected.
+    case wrongMac
+
+    public var description: String {
+        switch self {
+        case .invalidPasscode:
+            "The passcode is not \(PairingPasscode.digitCount) digits."
+        case .notPaired:
+            "This Mac is not paired."
+        case .handshakeFailed:
+            "The pairing handshake failed."
+        case .storeFailed:
+            "The pairing key could not be stored."
+        case .notFound:
+            "The document is not on the Mac."
+        case .unsupportedVersion:
+            "The Mac speaks a different protocol version."
+        case .malformedMessage:
+            "The Mac sent a message this viewer does not understand."
+        case .frameTooLarge:
+            "The document is too large to receive."
+        case .connectionClosed:
+            "The connection closed."
+        case .connectionFailed:
+            "The connection failed."
+        case .wrongMac:
+            "The paired Mac was not the Mac that was selected."
+        }
+    }
+
+    init(_ error: FerryProtocolError) {
+        switch error {
+        case .connectionClosed:
+            self = .connectionClosed
+        case .connectionFailed:
+            self = .connectionFailed
+        case .frameTooLarge:
+            self = .frameTooLarge
+        case .malformedMessage:
+            self = .malformedMessage
+        case .unsupportedVersion:
+            self = .unsupportedVersion
+        }
+    }
+
+    init(_ error: FerryMessageError) {
+        switch error {
+        case .notFound:
+            self = .notFound
+        case .unsupportedVersion:
+            self = .unsupportedVersion
+        case .malformedMessage:
+            self = .malformedMessage
+        case .frameTooLarge:
+            self = .frameTooLarge
+        }
+    }
+
+    init(_ error: PairingError) {
+        switch error {
+        case .invalidPasscode:
+            self = .invalidPasscode
+        case .notPaired:
+            self = .notPaired
+        case .handshakeFailed:
+            self = .handshakeFailed
+        case .storeFailed:
+            self = .storeFailed
+        }
+    }
+}
+
+/// Speaks the document protocol as the viewer on one connection that is already up.
+///
+/// Pairing owns the handshake. This type sends hello, asks for the list and for one document,
+/// and separates change notices from those replies. It does not keep the document text.
+/// Listings are names and hashes only.
+@MainActor
+public final class FerryDocumentClient {
+    /// Responses kept while no request is waiting. Notices are not queued here.
+    private static let maximumQueuedResponses = 8
+
+    public private(set) var listings: [DocumentListing] = []
+
+    /// A notice that has already been applied to ``listings``.
+    public var onNotice: (@MainActor (FerryDocumentNotice) -> Void)?
+
+    /// The read loop ended. Not called after ``close()``.
+    public var onClose: (@MainActor () -> Void)?
+
+    private let deviceName: String
+    nonisolated private let ferry: FerryConnection
+    private var reader: Task<Void, Never>?
+    private var started = false
+    private var closed = false
+    private var pending: Pending?
+    private var inbox: [FerryMessage] = []
+    private var terminal: FerryClientError?
+    private var busy = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    /// `connection` is already paired or trusted, and this client is its only reader.
+    public init(connection: NWConnection, deviceName: String) {
+        self.deviceName = deviceName
+        ferry = FerryConnection(accepted: connection)
+    }
+
+    /// Sends hello, then loads the list. Later notices update ``listings`` and ``onNotice``.
+    public func start() async throws(FerryClientError) {
+        guard !started else { return }
+        started = true
+        ferry.start()
+        reader = Task { [weak self] in
+            await self?.readLoop()
+        }
+        await acquire()
+        defer { release() }
+        try await send(.hello(deviceName: deviceName))
+        let rows = try await collectList()
+        listings = rows
+    }
+
+    /// Asks for the list again. The returned rows replace ``listings``.
+    public func list() async throws(FerryClientError) -> [DocumentListing] {
+        guard started, !closed else { throw .connectionClosed }
+        await acquire()
+        defer { release() }
+        let rows = try await collectList()
+        listings = rows
+        return rows
+    }
+
+    /// Reads `id` from the Mac. The text is returned and not stored.
+    public func fetch(_ id: DocumentID) async throws(FerryClientError) -> DocumentBody {
+        guard started, !closed else { throw .connectionClosed }
+        await acquire()
+        defer { release() }
+        try await send(.fetchDocument(id: id))
+        return try await waitForFetch(id)
+    }
+
+    public func close() {
+        guard !closed else { return }
+        closed = true
+        if terminal == nil {
+            terminal = .connectionClosed
+        }
+        let task = reader
+        reader = nil
+        failPending(.connectionClosed)
+        ferry.cancel()
+        task?.cancel()
+    }
+
+    deinit {
+        ferry.cancel()
+    }
+
+    private func collectList() async throws(FerryClientError) -> [DocumentListing] {
+        try await send(.listDocuments)
+        return try await waitForList()
+    }
+
+    private func send(_ message: FerryMessage) async throws(FerryClientError) {
+        do {
+            try await ferry.send(message)
+        } catch {
+            throw FerryClientError(error)
+        }
+    }
+
+    private func waitForList() async throws(FerryClientError) -> [DocumentListing] {
+        if let terminal { throw terminal }
+        if let matched = dequeue() {
+            return try matched.listRows()
+        }
+        do {
+            return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[DocumentListing], any Error>) in
+                if let terminal {
+                    continuation.resume(throwing: terminal)
+                    return
+                }
+                pending = .list(Reply(continuation))
+            }
+        } catch let error as FerryClientError {
+            throw error
+        } catch {
+            throw .connectionFailed
+        }
+    }
+
+    private func waitForFetch(_ id: DocumentID) async throws(FerryClientError) -> DocumentBody {
+        if let terminal { throw terminal }
+        if let matched = dequeue() {
+            return try matched.body(for: id)
+        }
+        do {
+            return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<DocumentBody, any Error>) in
+                if let terminal {
+                    continuation.resume(throwing: terminal)
+                    return
+                }
+                pending = .fetch(id, Reply(continuation))
+            }
+        } catch let error as FerryClientError {
+            throw error
+        } catch {
+            throw .connectionFailed
+        }
+    }
+
+    private func readLoop() async {
+        var incoming = ferry.messages.makeAsyncIterator()
+        do {
+            while let message = try await incoming.next() {
+                if Task.isCancelled || closed { break }
+                deliver(message)
+            }
+            finish(.connectionClosed)
+        } catch {
+            finish(FerryClientError(error))
+        }
+    }
+
+    private func deliver(_ message: FerryMessage) {
+        switch message {
+        case .documentChanged(let id, let contentHash):
+            note(.changed(id: id, contentHash: contentHash))
+        case .documentRemoved(let id):
+            note(.removed(id: id))
+        case .documentList, .document, .error, .hello, .listDocuments, .fetchDocument:
+            guard inbox.count < Self.maximumQueuedResponses else {
+                finish(.malformedMessage)
+                ferry.cancel()
+                return
+            }
+            if pending == nil {
+                inbox.append(message)
+            } else if !satisfy(message) {
+                inbox.append(message)
+            }
+        }
+    }
+
+    private func note(_ notice: FerryDocumentNotice) {
+        switch notice {
+        case .changed(let id, let contentHash):
+            guard let index = listings.firstIndex(where: { $0.id == id }) else { break }
+            let row = listings[index]
+            listings[index] = DocumentListing(
+                id: row.id,
+                displayName: row.displayName,
+                contentHash: contentHash,
+                modifiedAt: row.modifiedAt
+            )
+        case .removed(let id):
+            listings.removeAll { $0.id == id }
+        }
+        onNotice?(notice)
+    }
+
+    /// Applies `message` to the outstanding request. Returns false when it does not match.
+    private func satisfy(_ message: FerryMessage) -> Bool {
+        guard let pending else { return false }
+        switch (pending, message) {
+        case (.list(let reply), .documentList(let rows)):
+            self.pending = nil
+            reply.succeed(rows)
+            return true
+        case (.fetch(let id, let reply), .document(let body)) where body.id == id:
+            self.pending = nil
+            reply.succeed(body)
+            return true
+        case (_, .error(let reason)):
+            self.pending = nil
+            pending.fail(FerryClientError(reason))
+            return true
+        case (.list, .document), (.fetch, .documentList), (.list, .hello), (.fetch, .hello),
+             (.list, .listDocuments), (.fetch, .listDocuments), (.list, .fetchDocument), (.fetch, .fetchDocument),
+             (.fetch, .document):
+            self.pending = nil
+            pending.fail(.malformedMessage)
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func dequeue() -> FerryMessage? {
+        guard !inbox.isEmpty else { return nil }
+        return inbox.removeFirst()
+    }
+
+    private func finish(_ error: FerryClientError) {
+        if terminal == nil {
+            terminal = error
+        }
+        failPending(terminal ?? error)
+        guard !closed else { return }
+        onClose?()
+    }
+
+    private func failPending(_ error: FerryClientError) {
+        let current = pending
+        pending = nil
+        current?.fail(error)
+    }
+
+    private func acquire() async {
+        if !busy {
+            busy = true
+            return
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            waiters.append(continuation)
+        }
+    }
+
+    private func release() {
+        if waiters.isEmpty {
+            busy = false
+            return
+        }
+        waiters.removeFirst().resume()
+    }
+}
+
+extension FerryDocumentClient {
+    fileprivate enum Pending {
+        case list(Reply<[DocumentListing]>)
+        case fetch(DocumentID, Reply<DocumentBody>)
+
+        func fail(_ error: FerryClientError) {
+            switch self {
+            case .list(let reply):
+                reply.fail(error)
+            case .fetch(_, let reply):
+                reply.fail(error)
+            }
+        }
+    }
+}
+
+extension FerryMessage {
+    fileprivate func listRows() throws(FerryClientError) -> [DocumentListing] {
+        switch self {
+        case .documentList(let rows):
+            return rows
+        case .error(let reason):
+            throw FerryClientError(reason)
+        default:
+            throw .malformedMessage
+        }
+    }
+
+    fileprivate func body(for id: DocumentID) throws(FerryClientError) -> DocumentBody {
+        switch self {
+        case .document(let body) where body.id == id:
+            return body
+        case .error(let reason):
+            throw FerryClientError(reason)
+        default:
+            throw .malformedMessage
+        }
+    }
+}
+
+/// Resumes one request once. The reader and a send failure can both try.
+private final class Reply<Success: Sendable>: @unchecked Sendable {
+    private let state = Mutex<CheckedContinuation<Success, any Error>?>(nil)
+
+    init(_ continuation: CheckedContinuation<Success, any Error>) {
+        state.withLock { $0 = continuation }
+    }
+
+    func succeed(_ value: Success) {
+        take()?.resume(returning: value)
+    }
+
+    func fail(_ error: FerryClientError) {
+        take()?.resume(throwing: error)
+    }
+
+    private func take() -> CheckedContinuation<Success, any Error>? {
+        state.withLock { stored in
+            let continuation = stored
+            stored = nil
+            return continuation
+        }
+    }
+}

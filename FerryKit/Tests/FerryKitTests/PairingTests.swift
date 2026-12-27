@@ -3,6 +3,22 @@ import Network
 import Testing
 @testable import FerryKit
 
+@Test func deviceNameIsStoredBesideTheKeyAndClearedOnUnpair() throws {
+    let pairing = try FerryPairing(store: MemoryPairingKeyStore())
+    let peer = FerryDeviceID()
+    #expect(try pairing.deviceName(for: peer) == nil)
+    try pairing.rememberDeviceName("  Caleb’s iPhone \n", for: peer)
+    #expect(try pairing.deviceName(for: peer) == "Caleb’s iPhone")
+    let long = String(repeating: "n", count: FerryDeviceName.maximumCharacterCount + 8)
+    try pairing.rememberDeviceName(long, for: peer)
+    #expect(try pairing.deviceName(for: peer)?.count == FerryDeviceName.maximumCharacterCount)
+    try pairing.rememberDeviceName("   ", for: peer)
+    #expect(try pairing.deviceName(for: peer)?.count == FerryDeviceName.maximumCharacterCount)
+    try pairing.unpair(peer)
+    #expect(try pairing.deviceName(for: peer) == nil)
+    #expect(try pairing.isPaired(with: peer) == false)
+}
+
 @Test(.timeLimit(.minutes(1)))
 func rightPasscodePairsAndWrongPasscodeFails() async throws {
     let server = try FerryPairing(store: MemoryPairingKeyStore())

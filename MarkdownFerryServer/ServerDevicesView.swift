@@ -32,15 +32,15 @@ struct ServerDevicesView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(devices.trusted, id: \.self) { peer in
+                ForEach(devices.trusted) { device in
                     HStack(spacing: ServerLayout.rowSpacing) {
-                        Text(peer.rawValue.uuidString)
-                            .font(.caption.monospaced())
+                        Text(device.label)
+                            .font(device.showsName ? .body : .caption.monospaced())
                             .lineLimit(1)
-                            .truncationMode(.middle)
+                            .truncationMode(device.showsName ? .tail : .middle)
                         Spacer(minLength: ServerLayout.rowSpacing)
                         Button("Unpair") {
-                            devices.unpair(peer)
+                            devices.unpair(device.id)
                         }
                     }
                 }

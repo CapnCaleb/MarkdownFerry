@@ -7,6 +7,12 @@ public struct DiscoveredMac: Identifiable, Hashable, Sendable {
     public let deviceID: FerryDeviceID
     public let name: String
     public let endpoint: NWEndpoint
+
+    public init(deviceID: FerryDeviceID, name: String, endpoint: NWEndpoint) {
+        self.deviceID = deviceID
+        self.name = name
+        self.endpoint = endpoint
+    }
 }
 
 /// Browses for Macs advertising ``FerryService/type``.
