@@ -12,10 +12,18 @@ let package = Package(
         .library(name: "FerryKit", targets: ["FerryKit"]),
     ],
     targets: [
-        .target(name: "FerryKit"),
+        .target(
+            name: "FerryKit",
+            swiftSettings: [
+                .swiftLanguageMode(.v6)
+            ]
+        ),
         .testTarget(
             name: "FerryKitTests",
-            dependencies: ["FerryKit"]
+            dependencies: ["FerryKit"],
+            swiftSettings: [
+                .swiftLanguageMode(.v6)
+            ]
         ),
     ]
 )
