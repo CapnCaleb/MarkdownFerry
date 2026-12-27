@@ -75,7 +75,12 @@ struct MacLibraryView: View {
             } else {
                 List(model.documents, id: \.id) { document in
                     Button {
-                        let windowID = session.open(macID: model.macID, documentID: document.id)
+                        let windowID = session.open(
+                            macID: model.macID,
+                            documentID: document.id,
+                            fileName: document.displayName,
+                            computerName: model.macName
+                        )
                         openWindow(value: windowID)
                     } label: {
                         VStack(alignment: .leading, spacing: ViewerLayout.captionSpacing) {

@@ -11,7 +11,7 @@ struct MarkdownFerryApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MacBrowserView(session: session)
+            ViewerRootView(session: session)
         }
 
         WindowGroup(for: DocumentWindowID.self) { $windowID in

@@ -1,20 +1,20 @@
 # MarkdownFerry
 
-MarkdownFerry is two apps. The Mac app sits in the menu bar. Drag a markdown or plain-text file onto its window and it vends that file to a paired iPhone or iPad. The viewer finds the Mac on the local network, lists those files, and opens each one in its own window. The text stays in memory. The Mac app never renders markdown.
+MarkdownFerry is two apps. The Mac app sits in the menu bar. Drag a markdown or plain-text file onto its window and it vends that file to a paired iPhone or iPad. The viewer finds the Mac on the local network, lists those files, and opens each one in its own window. History lists the names of files you have opened, under the computer they came from. The text stays in memory. The Mac app never renders markdown.
 
 The Mac app is signed with a Developer ID and notarized. It is not on the App Store. The iPhone and iPad app is free and open source.
 
 ## Privacy
 
-A document lives only in memory. Nothing is written to disk, a cache, SwiftData, or state restoration. Backgrounding keeps the text. A force-quit or a memory eviction drops it. A window the system restores after relaunch shows that the document is gone.
+A document's text lives only in memory. It is not written to disk, a cache, SwiftData, or state restoration. Backgrounding keeps the text. A force-quit or a memory eviction drops it. A window the system restores after relaunch shows that the document is gone.
+
+The viewer keeps a history of what you opened: the file name, the computer name, and the date. That list is saved on the device. It does not include the document, the path, or a bookmark. The last reading theme is the only thing stored in UserDefaults, and it is only the theme's name. An open document keeps the theme it had when it was opened.
 
 Pair once with the six-digit code on the Mac. Both sides remember a long-term key in the Keychain on that device. Later connections use the key and do not ask again. Unpair on either side forgets that key.
 
 While a document window is inactive or in the background, that window covers the page and clears the title, so the app switcher does not show the text. Screenshots of an active window are not blocked. You can select text and copy it. Copy stays on this device. There is no share sheet and no drag-out of the document.
 
 This is meant to be a good citizen, not a high-security vault.
-
-The last reading theme is the only thing stored in UserDefaults, and it is only the theme's name. An open document keeps the theme it had when it was opened.
 
 ## Build and run
 
@@ -35,11 +35,11 @@ The first time each app looks at the local network, the system asks for permissi
 
 1. Launch MarkdownFerryServer. Its window shows a six-digit code. The Dock icon stays hidden. Click the menu bar item to open the same window.
 2. Drag `.md`, `.markdown`, `.txt`, or `.text` files onto that window, or use Add. Each row can be removed. The app reads the file again on every request, so a save on disk is what the phone sees next.
-3. Launch MarkdownFerry on the iPhone or iPad. The Mac appears in the list. Select it and type the code.
-4. Open a document. It gets its own window. Open it again and the viewer fetches the latest copy. Pull to refresh the list, or bring the library back to the foreground.
-5. Unpair from the phone's library or from the Mac's trusted-device list. The next connection needs a new code.
-
-A file opened on the phone itself, with Open File or Open In, is read into memory the same way. The viewer does not keep a bookmark to it.
+3. Launch MarkdownFerry on the iPhone or iPad. It opens on History. The Macs tab lists Macs on the network. Select one and type the code.
+4. Open a document from the Mac. It gets its own window, and its name is added under that Mac on History. Open it again and the viewer fetches the latest copy. Pull to refresh the Mac's list, or bring the library back to the foreground. History keeps one row per file name on that Mac, newest first.
+5. The plus button on History opens a markdown or plain-text file on this device. It is read into memory and shown in its own window. The name is listed under On This iPhone or On This iPad. Open In does the same. The viewer does not keep a bookmark.
+6. Filter History to one computer from the toolbar. Swipe a name to remove it, or clear the list. That removes names only.
+7. Unpair from the phone's library or from the Mac's trusted-device list. The next connection needs a new code.
 
 ## License
 

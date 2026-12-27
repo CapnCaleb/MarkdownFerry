@@ -422,6 +422,138 @@ func unpairClearsTheLibraryList() async throws {
     #expect(try pairing.isPaired(with: model.macID) == false)
 }
 
+@Test
+@MainActor
+func historyScreenReleases() {
+    let directory = FileManager.default.temporaryDirectory
+        .appending(path: "MarkdownFerry-\(UUID().uuidString)", directoryHint: .isDirectory)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    weak var weakModel: HistoryModel?
+    do {
+        let model = HistoryModel(
+            store: OpenHistoryStore(fileURL: directory.appending(path: "history.json"))
+        )
+        weakModel = model
+        model.record(fileName: "Notes.md", computerName: "Office Mac", at: Date(timeIntervalSince1970: 10))
+        #expect(model.sections.map(\.computerName) == ["Office Mac"])
+        #expect(model.sections.first?.entries.map(\.fileName) == ["Notes.md"])
+    }
+    #expect(weakModel == nil)
+}
+
+@Test
+@MainActor
+func thisDeviceHistoryNameFollowsTheIdiom() {
+    #expect(HistoryModel.computerName(on: .phone) == "On This iPhone")
+    #expect(HistoryModel.computerName(on: .pad) == "On This iPad")
+}
+
+@Test
+@MainActor
+func openingFromAMacRecordsTheLibraryNameAndARestoredWindowDoesNot() {
+    let directory = FileManager.default.temporaryDirectory
+        .appending(path: "MarkdownFerry-\(UUID().uuidString)", directoryHint: .isDirectory)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let session = ViewerSession(
+        browsing: false,
+        pairing: nil,
+        history: HistoryModel(store: OpenHistoryStore(fileURL: directory.appending(path: "history.json"))),
+        localComputerName: "On This iPhone"
+    )
+    let windowID = session.open(
+        macID: sampleMac.id,
+        documentID: DocumentID(),
+        fileName: "Plan.md",
+        computerName: sampleMac.name
+    )
+    #expect(session.history.computerNames == ["Office Mac"])
+    #expect(session.history.sections.first?.entries.map(\.fileName) == ["Plan.md"])
+
+    _ = session.open(macID: sampleMac.id, documentID: DocumentID())
+    _ = session.makeDocumentWindow(windowID)
+    _ = session.makeDocumentWindow(nil)
+    let restored = session.makeDocumentWindow(DocumentWindowID())
+    #expect(session.history.history.entries.count == 1)
+    #expect(restored.phase == .gone)
+    #expect(restored.text == nil)
+}
+
+@Test
+@MainActor
+func aLocalFileRecordsItsTitleAndNotItsText() throws {
+    let directory = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = OpenHistoryStore(fileURL: directory.appending(path: "history.json"))
+    let session = ViewerSession(
+        browsing: false,
+        pairing: nil,
+        history: HistoryModel(store: store),
+        localComputerName: "On This iPhone"
+    )
+    let notes = directory.appending(path: "Notes.md")
+    try Data("secret text\n".utf8).write(to: notes)
+    let rejected = directory.appending(path: "Main.swift")
+    try Data("secret source\n".utf8).write(to: rejected)
+
+    #expect(throws: LocalMarkdownError.unsupportedType) {
+        try session.openFile(at: rejected)
+    }
+    #expect(session.history.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: store.fileURL.path))
+
+    let windowID = try session.openFile(at: notes)
+    let opened = session.makeDocumentWindow(windowID)
+    #expect(opened.text == "secret text\n")
+    #expect(opened.title == "Notes.md")
+    #expect(session.history.sections.map(\.computerName) == ["On This iPhone"])
+    #expect(session.history.sections.first?.entries.map(\.fileName) == ["Notes.md"])
+
+    _ = try session.openFile(at: notes)
+    #expect(session.history.history.entries.count == 1)
+
+    let saved = try String(decoding: Data(contentsOf: store.fileURL), as: UTF8.self)
+    #expect(saved.contains("Notes.md"))
+    #expect(saved.contains("On This iPhone"))
+    #expect(!saved.contains("secret"))
+    #expect(!saved.contains("Main.swift"))
+}
+
+@Test
+@MainActor
+func theHistoryFilterIsNotSavedAndFallsBackWhenThatComputerIsGone() throws {
+    let directory = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = OpenHistoryStore(fileURL: directory.appending(path: "history.json"))
+    let model = HistoryModel(store: store)
+    model.record(fileName: "A.md", computerName: "Office Mac", at: Date(timeIntervalSince1970: 10))
+    model.record(fileName: "B.md", computerName: "Home Mac", at: Date(timeIntervalSince1970: 20))
+    let saved = try Data(contentsOf: store.fileURL)
+    model.setFilter("Home Mac")
+    #expect(model.sections.map(\.computerName) == ["Home Mac"])
+    #expect(try Data(contentsOf: store.fileURL) == saved)
+
+    let reloaded = HistoryModel(store: store)
+    #expect(reloaded.filter == nil)
+    #expect(reloaded.computerNames == ["Home Mac", "Office Mac"])
+
+    reloaded.setFilter("Office Mac")
+    reloaded.delete(computerName: "Office Mac", fileName: "A.md")
+    #expect(reloaded.filter == nil)
+    #expect(reloaded.sections.map(\.computerName) == ["Home Mac"])
+
+    reloaded.clear()
+    let cleared = HistoryModel(store: store)
+    #expect(cleared.isEmpty)
+    #expect(cleared.filter == nil)
+}
+
+private func makeTemporaryDirectory() throws -> URL {
+    let url = FileManager.default.temporaryDirectory
+        .appending(path: "MarkdownFerry-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    return url
+}
+
 private let sampleMac = DiscoveredMac(
     deviceID: FerryDeviceID(rawValue: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!),
     name: "Office Mac",

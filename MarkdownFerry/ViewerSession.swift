@@ -2,17 +2,22 @@ import FerryKit
 import Foundation
 import Network
 import Observation
+import UIKit
 
 /// Browses for Macs, remembers which are paired, and keeps each open window's identity.
 ///
 /// A served window is a ``DocumentWindowID`` plus the Mac and document it should fetch.
 /// A local file's text is kept here too, in memory, so the window can be built again in
 /// this process. After a relaunch the map is empty, so a restored window has nothing to show.
+/// History records the file name and the computer, not the text.
 @MainActor
 @Observable
 final class ViewerSession {
     let browser = FerryBrowser()
     let deviceName: String
+    let history: HistoryModel
+    /// "On This iPhone" or "On This iPad". Local files are recorded under this name.
+    let localComputerName: String
     private(set) var paired: Set<FerryDeviceID> = []
 
     @ObservationIgnored private let pairing: FerryPairing?
@@ -39,13 +44,27 @@ final class ViewerSession {
 
     convenience init() {
         let stored = try? FerryPairing(store: KeychainPairingKeyStore())
-        self.init(browsing: true, pairing: stored)
+        self.init(
+            browsing: true,
+            pairing: stored,
+            localComputerName: HistoryModel.computerName(on: UIDevice.current.userInterfaceIdiom)
+        )
     }
 
     /// `browsing` is false for previews and tests, which must not publish a browse.
-    init(browsing: Bool, pairing: FerryPairing?, themes: ReadingThemePreference = .standard) {
+    init(
+        browsing: Bool,
+        pairing: FerryPairing?,
+        themes: ReadingThemePreference = .standard,
+        history: HistoryModel? = nil,
+        localComputerName: String = HistoryModel.computerName(on: .phone)
+    ) {
         self.pairing = pairing
         self.themes = themes
+        self.localComputerName = localComputerName
+        self.history = history ?? HistoryModel(
+            store: OpenHistoryStore(fileURL: OpenHistoryStore.applicationSupportURL)
+        )
         deviceName = ViewerDeviceName.current
         if browsing {
             browser.start()
@@ -82,19 +101,37 @@ final class ViewerSession {
     }
 
     /// Records a new window. The caller opens that id. The text is fetched by the window.
+    ///
+    /// This does not record history. The library passes the names into the other `open`.
     func open(macID: FerryDeviceID, documentID: DocumentID) -> DocumentWindowID {
         let id = DocumentWindowID()
         opens[id] = OpenRequest(source: .mac(macID, documentID))
         return id
     }
 
-    /// Reads `url` into memory and records a window for it. The caller opens that id.
-    func openFile(at url: URL) throws(LocalMarkdownError) -> DocumentWindowID {
-        let document = try LocalMarkdownFile.read(url, inboxDirectory: Self.inboxDirectory)
-        return openLocal(title: document.title, markdown: document.markdown)
+    /// Records a new window and the name under `computerName`. The caller opens that id.
+    func open(
+        macID: FerryDeviceID,
+        documentID: DocumentID,
+        fileName: String,
+        computerName: String
+    ) -> DocumentWindowID {
+        let windowID = open(macID: macID, documentID: documentID)
+        history.record(fileName: fileName, computerName: computerName)
+        return windowID
     }
 
-    /// Records a window whose text is already in memory.
+    /// Reads `url` into memory and records a window for it. The caller opens that id.
+    ///
+    /// History gets the file name after the read succeeds. A failure records nothing.
+    func openFile(at url: URL) throws(LocalMarkdownError) -> DocumentWindowID {
+        let document = try LocalMarkdownFile.read(url, inboxDirectory: Self.inboxDirectory)
+        let windowID = openLocal(title: document.title, markdown: document.markdown)
+        history.record(fileName: document.title, computerName: localComputerName)
+        return windowID
+    }
+
+    /// Records a window whose text is already in memory. This does not record history.
     func openLocal(title: String, markdown: String) -> DocumentWindowID {
         let id = DocumentWindowID()
         opens[id] = OpenRequest(source: .local(title: title, markdown: markdown))
@@ -102,6 +139,8 @@ final class ViewerSession {
     }
 
     /// A window the user opened in this process, or a restored window with nothing to show.
+    ///
+    /// Rebuilding a window does not record history. A restored id has no text and no new row.
     func makeDocumentWindow(_ windowID: DocumentWindowID?) -> DocumentWindowModel {
         guard let windowID, let request = opens[windowID] else {
             return .restored(preference: themes)

@@ -6,11 +6,14 @@ Each file has one owner and one job. Change a file only to do that job.
 
 | File | Job |
 | --- | --- |
-| `MarkdownFerry/MarkdownFerryApp.swift` | Viewer scenes: the Mac browser, and one window per opened document. Links FerryKit. The shared URL cache does not write to disk. |
-| `MarkdownFerry/ViewerSession.swift` | Browse, pairing, per-Mac libraries, and the in-memory map of open windows, including a local file's text. |
+| `MarkdownFerry/MarkdownFerryApp.swift` | Viewer scenes: the root window, and one window per opened document. Links FerryKit. The shared URL cache does not write to disk. |
+| `MarkdownFerry/ViewerRootView.swift` | The viewer's root: History and Macs, the file picker, and Open In. |
+| `MarkdownFerry/ViewerSession.swift` | Browse, pairing, per-Mac libraries, history recording, and the in-memory map of open windows, including a local file's text. |
 | `MarkdownFerry/ViewerDeviceName.swift` | The name this install sends in hello. |
 | `MarkdownFerry/ViewerLayout.swift` | Spacing shared by the viewer screens. |
-| `MarkdownFerry/MacBrowserView.swift` | Main window: discovered Macs, the selected Mac's library, and opening a local file. |
+| `MarkdownFerry/HistoryModel.swift` | Screen model for history: the filter, this device's section name, and the store. |
+| `MarkdownFerry/HistoryView.swift` | History list, the filter, clear, and the plus button. |
+| `MarkdownFerry/MacBrowserView.swift` | Discovered Macs and the selected Mac's library. |
 | `MarkdownFerry/MacLibraryModel.swift` | Screen model for one Mac: connect, passcode, document list, unpair. |
 | `MarkdownFerry/MacLibraryView.swift` | One Mac's documents, passcode prompt, and unpair. |
 | `MarkdownFerry/PasscodeEntryView.swift` | The six-digit code the Mac is showing. |
@@ -41,7 +44,7 @@ Each file has one owner and one job. Change a file only to do that job.
 
 | File | Job |
 | --- | --- |
-| `MarkdownFerryTests/ViewerModelTests.swift` | Lifetime tests for the viewer screen models, the in-memory window rules, local files, and per-window themes. |
+| `MarkdownFerryTests/ViewerModelTests.swift` | Lifetime tests for the viewer screen models, the in-memory window rules, local files, per-window themes, and history. |
 
 ## FerryKit
 
@@ -74,6 +77,8 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/RenderedMarkdown.swift` | Parses markdown into an attributed string and a heading outline. |
 | `FerryKit/Sources/FerryKit/SecurityScopedFileSource.swift` | macOS bookmark, fresh read, and file-system watch for one vended file. |
 | `FerryKit/Sources/FerryKit/LocalMarkdownFile.swift` | One-shot read of a markdown file into memory. No bookmark. An inbox copy is deleted. |
+| `FerryKit/Sources/FerryKit/OpenHistory.swift` | Opened names: one row per computer and file name, newest first, and filtering. |
+| `FerryKit/Sources/FerryKit/OpenHistoryStore.swift` | Reads and writes the history file. The file is names and dates only. |
 | `FerryKit/Sources/FerryKit/FerryDocumentServer.swift` | Hello, list, fetch, and added, changed, and removed notices on an admitted connection. Releasing it closes those connections. |
 | `FerryKit/Sources/FerryKit/FerryDocumentClient.swift` | Viewer side of one admitted connection: hello, list, fetch, and notices. Releasing it closes the connection. |
 | `FerryKit/Sources/FerryKit/FerryMacLink.swift` | One viewer connection to one Mac: passcode or stored key, then the document list. |
@@ -91,6 +96,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Tests/FerryKitTests/MarkdownRenderingTests.swift` | Parsed markdown, the heading outline, and reading-place matching. |
 | `FerryKit/Tests/FerryKitTests/ThemeContrastTests.swift` | Contrast of each reading theme, and that fixed themes do not follow appearance. |
 | `FerryKit/Tests/FerryKitTests/LocalMarkdownFileTests.swift` | In-memory reads, rejected files, and inbox copies that are deleted. |
+| `FerryKit/Tests/FerryKitTests/OpenHistoryTests.swift` | History order, dedupe, filtering, delete, and the file round trip. |
 | `FerryKit/Tests/FerryKitTests/LifetimeTests.swift` | Lifetime tests for the browser, the advertiser, a started connection, and pairing. |
 
 ## Project
@@ -120,6 +126,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0007-themes.md` | Reading themes, the picker, and the last-selected identifier. |
 | `docs/decisions/0008-privacy.md` | App-switcher cover, no export, local files read into memory, and the disk-write audit. |
 | `docs/decisions/0009-finish.md` | Lifetime release, idle work, the notarization script, and the Instruments checklist. |
+| `docs/decisions/0010-history.md` | History of opened names, the plus button, and the Application Support file. |
 | `scripts/release-mac.sh` | Archives, notarizes, staples, and zips the Mac app. Team ID and notary profile come from the environment. |
 | `README.md` | What the apps are, privacy, how to build and pair, the license, and the release checklist. |
 | `LICENSE` | MIT license. Copyright holder Caleb. |

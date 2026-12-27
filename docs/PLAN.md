@@ -2,10 +2,10 @@
 
 ## What it is
 - **Mac app (server only):** a menu bar item you drag `.md` files onto. Its window just lists the docs being vended, each with a quick remove. It holds any number of docs and hands the latest copy of each to paired devices on request. It reads the file fresh on every request, so edits on disk are picked up without reimporting. It never renders markdown. Signed with Developer ID and notarized, not on the App Store.
-- **iOS/iPadOS app (viewer):** finds the Mac on the local network, pairs once with a passcode, lists the Mac's docs, and opens each one in memory only. It can also open local files under the same rules. Multi-window, header outline navigation, a few themes. Free and open source.
+- **iOS/iPadOS app (viewer):** finds the Mac on the local network, pairs once with a passcode, lists the Mac's docs, and opens each one in memory only. It can also open local files under the same rules. History lists file names by computer. Multi-window, header outline navigation, a few themes. Free and open source.
 
 ## Ground rules (project rules win over general preferences)
-- Docs live only in memory. Nothing is written to disk, caches, SwiftData, or state restoration. Background and foreground keep the doc; a force-quit or memory eviction loses it.
+- Docs live only in memory. Document text is not written to disk, a cache, SwiftData, or state restoration. Background and foreground keep the doc; a force-quit or memory eviction loses it. History is the exception: file names, computer names, and open dates only.
 - Not meant to be truly secure, just a good citizen: pairing passcode once, trust remembered in the Keychain on both sides, no export or share sheet, app-switcher snapshot hidden. Screenshots and text selection and copy are allowed.
 - Theme: the last pick is saved in UserDefaults and applies to docs opened after that; already-open docs keep their own theme.
 - Renderer: system text rendering with real partial text selection and copy, built so a future "clip this text and send it to an agent" action can hang off the selection menu. Apple's `swift-markdown` parses the doc and gives the header outline. ZeroKit is dropped; it should never hold the app back.
@@ -15,11 +15,11 @@
 ## Shape
 - `MarkdownFerry.xcworkspace` holding the project and the local package.
 - Targets: `MarkdownFerry` (iOS/iPadOS viewer) and `MarkdownFerryServer` (macOS).
-- Local package `FerryKit`: shared message types and framing, discovery, pairing and trust, and the viewer's in-memory doc store and outline parsing.
+- Local package `FerryKit`: shared message types and framing, discovery, pairing and trust, the viewer's in-memory doc store and outline parsing, and the history of opened names.
 
 ## Steps (one headless agent run each)
 
-All nine steps are done.
+All ten steps are done.
 
 1. **Scaffold.** Done. Workspace, the two app targets, the `FerryKit` package with test target, `docs/ownership.md`, `docs/decisions/`. Both apps build and launch to an empty screen.
 2. **Protocol.** Done. Message types (hello, list docs, fetch doc, doc changed), length-prefixed framing over Network.framework, doc identity plus content hash for versions. Unit tests over an in-process loopback.
@@ -30,6 +30,7 @@ All nine steps are done.
 7. **Themes.** Done. A few color and background themes, picker, UserDefaults last pick, per-doc theme captured at open.
 8. **Privacy polish.** Done. App-switcher cover, no share or export, local file opening read straight into memory.
 9. **Finish.** Done. Lifetime tests, idle CPU check, Instruments allocations pass, notarization script for the Mac app, README. See `docs/decisions/0009-finish.md`.
+10. **History and on-device file opening.** Done. The viewer opens on History. A plus button picks a markdown file and reads it into memory. Opened names are listed by computer, newest first, with a filter. Only the file name, the computer name, and the date are stored. See `docs/decisions/0010-history.md`.
 
 ## Later
 - Clip selected text and send it back to an agent.
