@@ -15,6 +15,7 @@ final class ViewerSession {
     private(set) var paired: Set<FerryDeviceID> = []
 
     @ObservationIgnored private let pairing: FerryPairing?
+    @ObservationIgnored private let themes: ReadingThemePreference
     @ObservationIgnored private var libraries: [FerryDeviceID: MacLibraryModel] = [:]
     @ObservationIgnored private var opens: [DocumentWindowID: OpenRequest] = [:]
 
@@ -31,8 +32,9 @@ final class ViewerSession {
     }
 
     /// `browsing` is false for previews and tests, which must not publish a browse.
-    init(browsing: Bool, pairing: FerryPairing?) {
+    init(browsing: Bool, pairing: FerryPairing?, themes: ReadingThemePreference = .standard) {
         self.pairing = pairing
+        self.themes = themes
         deviceName = ViewerDeviceName.current
         if browsing {
             browser.start()
@@ -80,8 +82,13 @@ final class ViewerSession {
         guard let windowID,
               let request = opens[windowID],
               let library = libraries[request.macID] else {
-            return .restored()
+            return .restored(preference: themes)
         }
-        return DocumentWindowModel(windowID: windowID, documentID: request.documentID, channel: library)
+        return DocumentWindowModel(
+            windowID: windowID,
+            documentID: request.documentID,
+            channel: library,
+            preference: themes
+        )
     }
 }

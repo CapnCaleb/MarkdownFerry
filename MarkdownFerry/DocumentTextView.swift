@@ -5,6 +5,7 @@ import SwiftUI
 struct DocumentTextView: View {
     var markdown: String
     var theme: DocumentTheme = .standard
+    var chrome: ReadingChrome = .system
     /// Empty until a later step supplies a selection action such as clip to agent.
     var selectionActions: [SelectionMenuAction] = []
 
@@ -17,10 +18,12 @@ struct DocumentTextView: View {
     init(
         markdown: String,
         theme: DocumentTheme = .standard,
+        chrome: ReadingChrome = .system,
         selectionActions: [SelectionMenuAction] = []
     ) {
         self.markdown = markdown
         self.theme = theme
+        self.chrome = chrome
         self.selectionActions = selectionActions
         _rendered = State(initialValue: RenderedMarkdown(markdown: markdown, theme: theme))
     }
@@ -30,6 +33,7 @@ struct DocumentTextView: View {
             markdown: markdown,
             rendered: rendered,
             theme: theme,
+            chrome: chrome,
             dynamicTypeSize: dynamicTypeSize,
             jumpAnchor: jumpAnchor,
             jumpGeneration: jumpGeneration,

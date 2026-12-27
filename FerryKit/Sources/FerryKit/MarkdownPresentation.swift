@@ -13,6 +13,8 @@ public struct MarkdownPresentation: Hashable, Sendable {
     public var wrapsCharacters: Bool
     public var quoteDepth: Int
     public var listDepth: Int
+    /// A still heading shadow. Nil for body, code, and quote bars.
+    public var glow: DocumentTextGlow?
 
     public init(
         role: DocumentTextStyle,
@@ -24,7 +26,8 @@ public struct MarkdownPresentation: Hashable, Sendable {
         monospaced: Bool,
         wrapsCharacters: Bool,
         quoteDepth: Int,
-        listDepth: Int
+        listDepth: Int,
+        glow: DocumentTextGlow? = nil
     ) {
         self.role = role
         self.color = color
@@ -36,6 +39,7 @@ public struct MarkdownPresentation: Hashable, Sendable {
         self.wrapsCharacters = wrapsCharacters
         self.quoteDepth = quoteDepth
         self.listDepth = listDepth
+        self.glow = glow
     }
 }
 

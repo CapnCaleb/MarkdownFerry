@@ -34,6 +34,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
     var markdown: String
     var rendered: RenderedMarkdown
     var theme: DocumentTheme
+    var chrome: ReadingChrome
     var dynamicTypeSize: DynamicTypeSize
     var jumpAnchor: HeadingAnchor?
     var jumpGeneration: Int
@@ -83,7 +84,12 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             coordinator.applyPending(in: textView)
         }
 
-        let token = Coordinator.DrawToken(markdown: markdown, theme: theme, dynamicTypeSize: dynamicTypeSize)
+        let token = Coordinator.DrawToken(
+            markdown: markdown,
+            theme: theme,
+            chrome: chrome,
+            dynamicTypeSize: dynamicTypeSize
+        )
         if coordinator.token != token {
             let markdownChanged = coordinator.token?.markdown != markdown
             let captured = coordinator.token == nil ? nil : coordinator.visibleUTF16(in: textView)
@@ -101,6 +107,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
                 .foregroundColor: DocumentTextDrawing.uiColor(theme.link),
                 .underlineStyle: NSUnderlineStyle.single.rawValue,
             ]
+            DocumentTextDrawing.applyChrome(chrome, theme: theme, to: textView)
             coordinator.token = token
             coordinator.suppress = false
         }
@@ -264,6 +271,7 @@ extension ReadOnlyDocumentText.Coordinator {
     struct DrawToken: Equatable {
         var markdown: String
         var theme: DocumentTheme
+        var chrome: ReadingChrome
         var dynamicTypeSize: DynamicTypeSize
     }
 }
@@ -282,6 +290,24 @@ final class FerryTextView: UITextView {
 }
 
 enum DocumentTextDrawing {
+    static func applyChrome(_ chrome: ReadingChrome, theme: DocumentTheme, to textView: UITextView) {
+        switch chrome {
+        case .system:
+            textView.overrideUserInterfaceStyle = .unspecified
+        case .light:
+            textView.overrideUserInterfaceStyle = .light
+        case .dark:
+            textView.overrideUserInterfaceStyle = .dark
+        }
+        // Assigning the system tint object is the same as nil, and a dynamic color that
+        // resolves to it cannot be used as a view tint.
+        if case .tint = theme.selection {
+            textView.tintColor = nil
+        } else {
+            textView.tintColor = uiColor(theme.selection)
+        }
+    }
+
     static func color(_ palette: DocumentPaletteColor) -> Color {
         Color(uiColor: uiColor(palette))
     }
@@ -300,6 +326,8 @@ enum DocumentTextDrawing {
             .secondarySystemBackground
         case .separator:
             .separator
+        case .tint:
+            .tintColor
         case .rgba(let light, let dark):
             UIColor { traits in
                 let channel = traits.userInterfaceStyle == .dark ? dark : light
@@ -329,6 +357,13 @@ enum DocumentTextDrawing {
             ]
             if let background = presentation?.background {
                 attributes[.backgroundColor] = uiColor(background)
+            }
+            if let glow = presentation?.glow {
+                let shadow = NSShadow()
+                shadow.shadowColor = uiColor(glow.color)
+                shadow.shadowBlurRadius = CGFloat(glow.radius)
+                shadow.shadowOffset = .zero
+                attributes[.shadow] = shadow
             }
             if presentation?.strikethrough == true {
                 attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue

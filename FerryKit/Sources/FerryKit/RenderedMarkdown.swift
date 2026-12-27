@@ -46,6 +46,7 @@ private struct MarkdownContext {
     var quoteDepth = 0
     var listDepth = 0
     var collapseBreaks = false
+    var glow: DocumentTextGlow?
 
     init(theme: DocumentTheme) {
         self.theme = theme
@@ -64,7 +65,8 @@ private struct MarkdownContext {
             monospaced: monospaced,
             wrapsCharacters: wrapsCharacters,
             quoteDepth: quoteDepth,
-            listDepth: listDepth
+            listDepth: listDepth,
+            glow: glow
         )
     }
 
@@ -79,6 +81,7 @@ private struct MarkdownContext {
         copy.monospaced = false
         copy.wrapsCharacters = false
         copy.collapseBreaks = false
+        copy.glow = nil
         return copy
     }
 
@@ -91,13 +94,16 @@ private struct MarkdownContext {
     func heading(_ level: Int) -> MarkdownContext {
         var copy = inlineRoot()
         copy.role = theme.headingStyles.style(level: level)
+        copy.color = theme.heading
         copy.strong = true
+        copy.glow = theme.headingGlow
         return copy
     }
 
     func code(wrapping: Bool) -> MarkdownContext {
         var copy = inlineRoot()
         copy.role = theme.codeStyle
+        copy.color = theme.codeText
         copy.monospaced = true
         copy.background = theme.codeBackground
         copy.wrapsCharacters = wrapping
@@ -274,7 +280,10 @@ private struct MarkdownBuilder {
         for child in children(of: row) {
             guard let cell = child as? Markdown.Table.Cell, cell.colspan > 0 else { continue }
             if cellIndex > 0 {
-                append(MarkdownMarkers.tableSeparator, context: cellContext)
+                var rule = cellContext
+                rule.color = theme.tableRule
+                rule.strong = false
+                append(MarkdownMarkers.tableSeparator, context: rule)
             }
             renderInlines(cell, context: cellContext)
             cellIndex += 1
@@ -362,12 +371,13 @@ private struct MarkdownBuilder {
         guard context.quoteDepth > 0 else { return }
         let bars = String(repeating: MarkdownMarkers.quoteBar, count: context.quoteDepth)
         var bar = context
-        bar.color = theme.secondaryText
+        bar.color = theme.quoteBar
         bar.background = nil
         bar.emphasis = false
         bar.strong = false
         bar.strikethrough = false
         bar.monospaced = false
+        bar.glow = nil
         appendRaw(bars, bar.presentation)
     }
 

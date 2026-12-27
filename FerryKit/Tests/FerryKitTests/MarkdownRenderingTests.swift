@@ -134,16 +134,39 @@ import Testing
 }
 
 @Test func aThemeIsBakedIntoEachRun() {
+    let text = DocumentPaletteColor.rgba(
+        light: DocumentRGBA(red: 1, green: 0, blue: 0, alpha: 1),
+        dark: DocumentRGBA(red: 0, green: 0, blue: 1, alpha: 1)
+    )
+    let heading = DocumentPaletteColor.rgba(
+        light: DocumentRGBA(red: 0, green: 1, blue: 0, alpha: 1),
+        dark: DocumentRGBA(red: 0, green: 1, blue: 0, alpha: 1)
+    )
+    let codeText = DocumentPaletteColor.rgba(
+        light: DocumentRGBA(red: 0, green: 0, blue: 1, alpha: 1),
+        dark: DocumentRGBA(red: 0, green: 0, blue: 1, alpha: 1)
+    )
+    let quote = DocumentPaletteColor.rgba(
+        light: DocumentRGBA(red: 1, green: 1, blue: 0, alpha: 1),
+        dark: DocumentRGBA(red: 1, green: 1, blue: 0, alpha: 1)
+    )
+    let rule = DocumentPaletteColor.rgba(
+        light: DocumentRGBA(red: 1, green: 0, blue: 1, alpha: 1),
+        dark: DocumentRGBA(red: 1, green: 0, blue: 1, alpha: 1)
+    )
+    let glow = DocumentTextGlow(color: heading, radius: 1)
     let theme = DocumentTheme(
-        text: .rgba(
-            light: DocumentRGBA(red: 1, green: 0, blue: 0, alpha: 1),
-            dark: DocumentRGBA(red: 0, green: 0, blue: 1, alpha: 1)
-        ),
+        text: text,
         secondaryText: .secondaryLabel,
+        heading: heading,
         link: .link,
         background: .systemBackground,
+        codeText: codeText,
         codeBackground: .secondarySystemBackground,
+        quoteBar: quote,
+        tableRule: rule,
         separator: .separator,
+        selection: .tint,
         bodyStyle: .callout,
         codeStyle: .footnote,
         headingStyles: DocumentHeadingStyles(
@@ -153,12 +176,54 @@ import Testing
             level4: .headline,
             level5: .subheadline,
             level6: .caption
-        )
+        ),
+        headingGlow: glow
     )
-    let rendered = RenderedMarkdown(markdown: "# Title\n\nBody", theme: theme)
-    #expect(presentation(in: rendered, containing: "Title")?.role == .largeTitle)
-    #expect(presentation(in: rendered, containing: "Title")?.color == theme.text)
+    let rendered = RenderedMarkdown(markdown: """
+    # Title
+
+    Body `inline`
+
+    ```
+    block
+    ```
+
+    > Quote
+
+    | A | B |
+    | --- | --- |
+    | c | d |
+    """, theme: theme)
+    let title = presentation(in: rendered, containing: "Title")
+    #expect(title?.role == .largeTitle)
+    #expect(title?.color == heading)
+    #expect(title?.glow == glow)
     #expect(presentation(in: rendered, containing: "Body")?.role == .callout)
+    #expect(presentation(in: rendered, containing: "Body")?.color == text)
+    #expect(presentation(in: rendered, containing: "Body")?.glow == nil)
+    let inline = presentation(in: rendered, containing: "inline")
+    #expect(inline?.color == codeText)
+    #expect(inline?.background == .secondarySystemBackground)
+    #expect(inline?.wrapsCharacters == false)
+    let block = presentation(in: rendered, containing: "block")
+    #expect(block?.color == codeText)
+    #expect(block?.background == theme.codeBackground)
+    #expect(block?.wrapsCharacters == true)
+    #expect(presentation(in: rendered, containing: "│")?.color == quote)
+    #expect(presentation(in: rendered, containing: "│")?.glow == nil)
+    #expect(presentation(in: rendered, containing: " | ")?.color == rule)
+    #expect(presentation(in: rendered, containing: " | ")?.strong == false)
+    #expect(presentation(in: rendered, containing: "A")?.strong == true)
+}
+
+@Test func gridglowHeadingsCarryAGlowAndOtherThemesDoNot() {
+    let glowing = RenderedMarkdown(markdown: "# Title\n\nBody", theme: .gridglow)
+    #expect(presentation(in: glowing, containing: "Title")?.glow == DocumentTheme.gridglow.headingGlow)
+    #expect(presentation(in: glowing, containing: "Title")?.color == DocumentTheme.gridglow.heading)
+    #expect(presentation(in: glowing, containing: "Body")?.glow == nil)
+    let paper = RenderedMarkdown(markdown: "# Title", theme: .paper)
+    #expect(presentation(in: paper, containing: "Title")?.glow == nil)
+    #expect(presentation(in: paper, containing: "Title")?.color == DocumentTheme.paper.heading)
 }
 
 @Test func readingPlaceFollowsTheHeadingAndFallsBackByIndex() {

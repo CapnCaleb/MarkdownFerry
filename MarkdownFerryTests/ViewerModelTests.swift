@@ -36,6 +36,106 @@ func macLibraryReleasesWithoutConnecting() throws {
 
 @Test
 @MainActor
+func anOpenWindowKeepsItsThemeWhenAnotherWindowChangesThePick() async throws {
+    let suite = "MarkdownFerryTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let preference = ReadingThemePreference(defaults: defaults)
+    let session = ViewerSession(
+        browsing: false,
+        pairing: try FerryPairing(store: ViewerMemoryKeyStore()),
+        themes: preference
+    )
+    let library = try #require(session.library(for: sampleMac))
+    let documentID = DocumentID()
+
+    let first = session.makeDocumentWindow(session.open(macID: library.macID, documentID: documentID))
+    let second = session.makeDocumentWindow(session.open(macID: library.macID, documentID: documentID))
+    #expect(first.themeID == .automatic)
+    #expect(second.themeID == .automatic)
+    #expect(first.text == nil)
+
+    first.selectTheme(.gridglow)
+    #expect(first.themeID == .gridglow)
+    #expect(second.themeID == .automatic)
+    #expect(preference.identifier == .gridglow)
+
+    let third = session.makeDocumentWindow(session.open(macID: library.macID, documentID: documentID))
+    #expect(third.themeID == .gridglow)
+    #expect(second.themeID == .automatic)
+
+    let restored = session.makeDocumentWindow(DocumentWindowID())
+    #expect(restored.phase == .gone)
+    #expect(restored.text == nil)
+    #expect(restored.themeID == .gridglow)
+
+    let stored = defaults.persistentDomain(forName: suite) ?? [:]
+    #expect(stored.count == 1)
+    #expect(stored[ReadingThemePreference.storageKey] as? String == ReadingTheme.gridglow.rawValue)
+}
+
+@Test
+@MainActor
+func themeChangesDoNotStoreTheDocument() async throws {
+    let suite = "MarkdownFerryTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let preference = ReadingThemePreference(defaults: defaults)
+    let body = DocumentBody(id: DocumentID(), displayName: "Notes.md", markdown: "secret text")
+    let model = DocumentWindowModel(
+        windowID: DocumentWindowID(),
+        documentID: body.id,
+        channel: ScriptedChannel(body: body),
+        preference: preference
+    )
+    model.loadIfNeeded()
+    await waitUntil { model.phase == .ready }
+    #expect(model.text == "secret text")
+    model.selectTheme(.sepia)
+    let stored = defaults.persistentDomain(forName: suite) ?? [:]
+    let blob = stored.values.map { String(describing: $0) }.joined(separator: " ")
+    #expect(stored.count == 1)
+    #expect(stored[ReadingThemePreference.storageKey] as? String == ReadingTheme.sepia.rawValue)
+    #expect(!blob.contains("secret"))
+    #expect(!blob.contains("Notes"))
+}
+
+@Test
+@MainActor
+func anUnknownThemeIdentifierFallsBackToAutomatic() throws {
+    let suite = "MarkdownFerryTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let preference = ReadingThemePreference(defaults: defaults)
+    defaults.set("nope", forKey: ReadingThemePreference.storageKey)
+    #expect(preference.identifier == .automatic)
+    defaults.set(3, forKey: ReadingThemePreference.storageKey)
+    #expect(preference.identifier == .automatic)
+    let model = DocumentWindowModel.restored(preference: preference)
+    #expect(model.themeID == .automatic)
+    #expect(model.phase == .gone)
+    #expect(model.text == nil)
+}
+
+@Test
+@MainActor
+func aThemedWindowReleases() throws {
+    let suite = "MarkdownFerryTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    weak var weakModel: DocumentWindowModel?
+    do {
+        let model = DocumentWindowModel.restored(preference: ReadingThemePreference(defaults: defaults))
+        weakModel = model
+        model.selectTheme(.night)
+        #expect(model.themeID == .night)
+        #expect(model.text == nil)
+    }
+    #expect(weakModel == nil)
+}
+
+@Test
+@MainActor
 func documentWindowReleases() {
     weak var weakModel: DocumentWindowModel?
     do {

@@ -37,18 +37,29 @@ final class DocumentWindowModel {
     private(set) var removed = false
     private(set) var reloadFailed = false
     private(set) var failureMessage = "The document could not be opened."
+    /// Captured when the window is created. Later picks in other windows do not change it.
+    private(set) var themeID: ReadingTheme
+    var theme: DocumentTheme { themeID.documentTheme }
 
     @ObservationIgnored private let documentID: DocumentID?
     @ObservationIgnored private let channel: (any DocumentChannel)?
+    @ObservationIgnored private let preference: ReadingThemePreference
     @ObservationIgnored private var hash: ContentHash?
     @ObservationIgnored private var pendingHash: ContentHash?
     @ObservationIgnored private var subscription: NoticeSubscription?
     @ObservationIgnored private var didStart = false
 
-    init(windowID: DocumentWindowID?, documentID: DocumentID?, channel: (any DocumentChannel)?) {
+    init(
+        windowID: DocumentWindowID?,
+        documentID: DocumentID?,
+        channel: (any DocumentChannel)?,
+        preference: ReadingThemePreference = .standard
+    ) {
         self.windowID = windowID
         self.documentID = documentID
         self.channel = channel
+        self.preference = preference
+        themeID = preference.identifier
         if documentID == nil || channel == nil {
             phase = .gone
         } else {
@@ -57,8 +68,15 @@ final class DocumentWindowModel {
     }
 
     /// A window the system brought back, or one this process does not know.
-    static func restored() -> DocumentWindowModel {
-        DocumentWindowModel(windowID: nil, documentID: nil, channel: nil)
+    /// The text is still absent. Chrome uses whatever theme was saved last.
+    static func restored(preference: ReadingThemePreference = .standard) -> DocumentWindowModel {
+        DocumentWindowModel(windowID: nil, documentID: nil, channel: nil, preference: preference)
+    }
+
+    /// Changes this window and remembers the identifier for the next document opened on this device.
+    func selectTheme(_ theme: ReadingTheme) {
+        themeID = theme
+        preference.identifier = theme
     }
 
     func loadIfNeeded() {

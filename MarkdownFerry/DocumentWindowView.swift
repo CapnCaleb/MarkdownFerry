@@ -1,3 +1,4 @@
+import FerryKit
 import SwiftUI
 
 /// One document in its own window. The text stays in the model for this process only.
@@ -16,6 +17,9 @@ struct DocumentWindowView: View {
                     ProgressView("Opening")
                 }
             }
+            .containerBackground(pageColor, for: .navigation)
+            .preferredColorScheme(readingColorScheme(readingTheme.chrome))
+            .toolbarColorScheme(readingColorScheme(readingTheme.chrome), for: .navigationBar)
         }
         .onAppear {
             adopt(windowID)
@@ -23,6 +27,14 @@ struct DocumentWindowView: View {
         .onChange(of: windowID) { _, newID in
             adopt(newID)
         }
+    }
+
+    private var readingTheme: ReadingTheme {
+        model?.themeID ?? ReadingThemePreference.standard.identifier
+    }
+
+    private var pageColor: Color {
+        DocumentTextDrawing.color(readingTheme.documentTheme.background)
     }
 
     private func adopt(_ id: DocumentWindowID?) {
@@ -62,7 +74,11 @@ private struct DocumentWindowContent: View {
                     }
                 }
             case .ready:
-                DocumentTextView(markdown: model.text ?? "")
+                DocumentTextView(
+                    markdown: model.text ?? "",
+                    theme: model.theme,
+                    chrome: model.themeID.chrome
+                )
                     .safeAreaBar(edge: .top, spacing: 0) {
                         if model.removed || model.reloadFailed {
                             statusCapsule
@@ -72,7 +88,16 @@ private struct DocumentWindowContent: View {
         }
         .navigationTitle(model.title)
         .navigationBarTitleDisplayMode(.inline)
+        .containerBackground(DocumentTextDrawing.color(model.theme.background), for: .navigation)
+        .preferredColorScheme(readingColorScheme(model.themeID.chrome))
+        .toolbarColorScheme(readingColorScheme(model.themeID.chrome), for: .navigationBar)
+        .background(DocumentTextDrawing.color(model.theme.background).ignoresSafeArea())
         .toolbar {
+            if model.phase == .ready {
+                ToolbarItem(placement: .topBarTrailing) {
+                    themeMenu
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     Task { await model.reload() }
@@ -87,6 +112,23 @@ private struct DocumentWindowContent: View {
         }
     }
 
+    private var themeMenu: some View {
+        Menu {
+            Picker("Theme", selection: Binding(
+                get: { model.themeID },
+                set: { model.selectTheme($0) }
+            )) {
+                ForEach(ReadingTheme.allCases) { theme in
+                    Text(theme.title).tag(theme)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Image(systemName: "circle.lefthalf.filled")
+        }
+        .accessibilityLabel("Theme")
+    }
+
     private var statusCapsule: some View {
         Text(model.removed ? "Removed from your Mac" : "Couldn't reload")
             .font(.caption)
@@ -95,5 +137,16 @@ private struct DocumentWindowContent: View {
             .background(.thinMaterial, in: Capsule())
             .padding(.top, ViewerLayout.reloadInset)
             .accessibilityAddTraits(.isStaticText)
+    }
+}
+
+private func readingColorScheme(_ chrome: ReadingChrome) -> ColorScheme? {
+    switch chrome {
+    case .system:
+        nil
+    case .light:
+        .light
+    case .dark:
+        .dark
     }
 }

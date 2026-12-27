@@ -15,8 +15,9 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry/MacLibraryView.swift` | One Mac's documents, passcode prompt, and unpair. |
 | `MarkdownFerry/PasscodeEntryView.swift` | The six-digit code the Mac is showing. |
 | `MarkdownFerry/DocumentWindowID.swift` | Window identifier. It is not the document text. |
-| `MarkdownFerry/DocumentWindowModel.swift` | Screen model for one document window: fetch, reload offer, and the gone state. |
-| `MarkdownFerry/DocumentWindowView.swift` | One document window's chrome: title, reload, and the gone state. |
+| `MarkdownFerry/DocumentWindowModel.swift` | Screen model for one document window: fetch, reload offer, the gone state, and the theme captured at open. |
+| `MarkdownFerry/DocumentWindowView.swift` | One document window's chrome: title, theme, reload, and the gone state. |
+| `MarkdownFerry/ReadingThemePreference.swift` | Device-local last reading theme. UserDefaults stores the identifier only. |
 | `MarkdownFerry/DocumentTextView.swift` | Document body: rendered markdown, the heading list, and jump requests. |
 | `MarkdownFerry/ReadOnlyDocumentText.swift` | Read-only TextKit 2 text view, theme drawing, and the selection-menu extension point. |
 | `MarkdownFerry/Assets.xcassets` | Viewer asset catalog. |
@@ -40,7 +41,7 @@ Each file has one owner and one job. Change a file only to do that job.
 
 | File | Job |
 | --- | --- |
-| `MarkdownFerryTests/ViewerModelTests.swift` | Lifetime tests for the viewer screen models, and the in-memory window rules. |
+| `MarkdownFerryTests/ViewerModelTests.swift` | Lifetime tests for the viewer screen models, the in-memory window rules, and per-window themes. |
 
 ## FerryKit
 
@@ -67,9 +68,9 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/FerryBrowser.swift` | Browses for Macs and reads their device ids. |
 | `FerryKit/Sources/FerryKit/VendedFileSource.swift` | Read and watch seam for one vended file. |
 | `FerryKit/Sources/FerryKit/VendedDocumentRegistry.swift` | In-memory vended-document list, fresh reads, and added, changed, and removed events. |
-| `FerryKit/Sources/FerryKit/DocumentTheme.swift` | Theme value: semantic colors, optional RGBA pairs, and Dynamic Type text styles. |
+| `FerryKit/Sources/FerryKit/DocumentTheme.swift` | Reading themes: semantic and fixed colors, Dynamic Type text styles, and the theme identifier. |
 | `FerryKit/Sources/FerryKit/MarkdownOutline.swift` | Heading anchors and the reading place matched against an outline. |
-| `FerryKit/Sources/FerryKit/MarkdownPresentation.swift` | Per-run style attribute the viewer turns into a system font and color. |
+| `FerryKit/Sources/FerryKit/MarkdownPresentation.swift` | Per-run style attribute the viewer turns into a system font, color, and optional heading shadow. |
 | `FerryKit/Sources/FerryKit/RenderedMarkdown.swift` | Parses markdown into an attributed string and a heading outline. |
 | `FerryKit/Sources/FerryKit/SecurityScopedFileSource.swift` | macOS bookmark, fresh read, and file-system watch for one vended file. |
 | `FerryKit/Sources/FerryKit/FerryDocumentServer.swift` | Hello, list, fetch, and added, changed, and removed notices on an admitted connection. |
@@ -87,6 +88,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Tests/FerryKitTests/DocumentServerTests.swift` | List, fetch, notices, hello names, and a connection that stays open after pairing. |
 | `FerryKit/Tests/FerryKitTests/DocumentClientTests.swift` | Viewer list, fetch, notices, and a trusted reconnect. |
 | `FerryKit/Tests/FerryKitTests/MarkdownRenderingTests.swift` | Parsed markdown, the heading outline, and reading-place matching. |
+| `FerryKit/Tests/FerryKitTests/ThemeContrastTests.swift` | Contrast of each reading theme, and that fixed themes do not follow appearance. |
 
 ## Project
 
@@ -112,3 +114,4 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0004-mac-server.md` | Menu bar server, in-memory bookmarks, and live document sessions. |
 | `docs/decisions/0005-ios-browse-and-fetch.md` | Viewer browse, passcode, in-memory windows, and the hello name. |
 | `docs/decisions/0006-renderer.md` | Markdown rendering, the text view, heading navigation, and `documentAdded`. |
+| `docs/decisions/0007-themes.md` | Reading themes, the picker, and the last-selected identifier. |
