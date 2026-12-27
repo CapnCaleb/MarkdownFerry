@@ -1,47 +1,89 @@
-import FerryKit
 import Foundation
 import Network
 import Observation
+import FerryKit
 
-/// Menu bar server's pairing and discovery. Shows one passcode and advertises this Mac.
+/// Runs this Mac as a server: pairing, discovery, and the document session on each connection.
 ///
-/// A finished passcode exchange is closed. Document sessions are a later step. The passcode
-/// changes after a peer pairs, and the advertiser restarts so the new key is in the listener.
+/// An admitted connection stays open. The document server reads hello, list, and fetch on it,
+/// and pushes changed and removed notices later. The listener restarts after a pair or an
+/// unpair so the new key set is copied in. Restarting the listener does not close connections
+/// that are already open; unpair closes that one peer itself.
 @MainActor
 @Observable
 final class ServerSession {
-    private(set) var passcode: PairingPasscode?
-    private let pairing: FerryPairing?
-    private let passcodes: PasscodeSource?
-    private var advertiser: FerryAdvertiser?
+    let documents: ServerDocuments
+    let devices: ServerDevices
 
-    init() {
+    @ObservationIgnored private let documentServer: FerryDocumentServer
+    @ObservationIgnored private var advertiser: FerryAdvertiser?
+    @ObservationIgnored private let pairing: FerryPairing?
+
+    /// `advertise` is false for a session that should not publish Bonjour, including previews.
+    init(advertise: Bool = true) {
+        let registry = VendedDocumentRegistry()
+        documents = ServerDocuments(registry: registry)
+        documentServer = FerryDocumentServer(registry: registry)
+
+        let stored: FerryPairing?
         do {
-            let pairing = try FerryPairing(store: KeychainPairingKeyStore())
-            let passcodes = PasscodeSource(PairingPasscode.generate())
-            self.pairing = pairing
-            self.passcodes = passcodes
-            self.passcode = passcodes.passcode
-            let advertiser = FerryAdvertiser(
-                deviceID: pairing.localDeviceID,
-                serviceName: FerryService.fitting(Host.current().localizedName ?? "")
-            )
-            self.advertiser = advertiser
-            // The passcode lives in `passcodes` so the listener can read it without capturing
-            // this session. A weak capture would be nil while `init` is still running.
-            advertiser.makeParameters = { [pairing, passcodes] in
-                try? pairing.listenerParameters(passcode: passcodes.passcode)
-            }
-            advertiser.onConnection = { [weak self] connection in
-                self?.accept(connection)
-            }
-            advertiser.start()
+            stored = try FerryPairing(store: KeychainPairingKeyStore())
         } catch {
-            pairing = nil
-            passcodes = nil
-            passcode = nil
-            advertiser = nil
+            stored = nil
         }
+        pairing = stored
+        advertiser = nil
+
+        if let stored {
+            let devices = ServerDevices(pairing: stored)
+            self.devices = devices
+            devices.onUnpair = { [weak self] peer in
+                self?.didUnpair(peer)
+            }
+            if advertise {
+                publish(pairing: stored, devices: devices)
+            }
+        } else {
+            devices = .unavailable()
+        }
+    }
+
+    /// A window preview. No keychain, and nothing is published.
+    static var preview: ServerSession {
+        let registry = VendedDocumentRegistry()
+        return ServerSession(
+            documents: ServerDocuments(registry: registry),
+            devices: .unavailable(),
+            documentServer: FerryDocumentServer(registry: registry),
+            pairing: nil
+        )
+    }
+
+    private init(
+        documents: ServerDocuments,
+        devices: ServerDevices,
+        documentServer: FerryDocumentServer,
+        pairing: FerryPairing?
+    ) {
+        self.documents = documents
+        self.devices = devices
+        self.documentServer = documentServer
+        self.pairing = pairing
+        advertiser = nil
+    }
+
+    private func publish(pairing: FerryPairing, devices: ServerDevices) {
+        let name = FerryService.fitting(Host.current().localizedName ?? "")
+        let advertiser = FerryAdvertiser(deviceID: pairing.localDeviceID, serviceName: name)
+        self.advertiser = advertiser
+        advertiser.makeParameters = { [pairing, devices] in
+            guard let passcode = devices.passcode else { return nil }
+            return try? pairing.listenerParameters(passcode: passcode)
+        }
+        advertiser.onConnection = { [weak self] connection in
+            self?.accept(connection)
+        }
+        advertiser.start()
     }
 
     private func accept(_ connection: NWConnection) {
@@ -56,26 +98,21 @@ final class ServerSession {
             return
         }
         do {
-            let admission = try await pairing.receive(connection)
-            connection.cancel()
-            if case .paired = admission {
-                let next = PairingPasscode.generate()
-                passcodes?.passcode = next
-                passcode = next
+            switch try await pairing.receive(connection) {
+            case .paired(let peer):
+                devices.notePaired()
                 advertiser?.restart()
+                documentServer.serve(connection, peer: peer)
+            case .trusted(let peer):
+                documentServer.serve(connection, peer: peer)
             }
         } catch {
             connection.cancel()
         }
     }
-}
 
-/// Current passcode, shared with the advertiser's parameter closure.
-@MainActor
-private final class PasscodeSource {
-    var passcode: PairingPasscode
-
-    init(_ passcode: PairingPasscode) {
-        self.passcode = passcode
+    private func didUnpair(_ peer: FerryDeviceID) {
+        documentServer.disconnect(peer)
+        advertiser?.restart()
     }
 }

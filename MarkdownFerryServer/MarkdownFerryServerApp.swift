@@ -1,27 +1,38 @@
 import SwiftUI
-import FerryKit
+
+/// Sizes for the server window. The menu bar panel and the normal window share them.
+enum ServerLayout {
+    static let minimumWidth: CGFloat = 320
+    static let minimumHeight: CGFloat = 420
+    static let width: CGFloat = 360
+    static let height: CGFloat = 520
+    static let documentsPreviewHeight: CGFloat = 240
+    static let padding: CGFloat = 16
+    static let sectionSpacing: CGFloat = 12
+    static let rowSpacing: CGFloat = 8
+    static let captionSpacing: CGFloat = 2
+}
+
+enum ServerWindow {
+    static let id = "server"
+}
 
 @main
 struct MarkdownFerryServerApp: App {
     @State private var session = ServerSession()
 
-    init() {
-        _ = FerryKit.moduleName
-    }
-
     var body: some Scene {
         Window("MarkdownFerry", id: ServerWindow.id) {
-            ServerPasscodeView(passcode: session.passcode?.digits)
+            ServerWindowView(session: session)
         }
         .defaultLaunchBehavior(.presented)
+        .defaultSize(width: ServerLayout.width, height: ServerLayout.height)
+        .restorationBehavior(.disabled)
 
+        // One click opens this panel. The panel is the drop target. See docs/decisions/0004.
         MenuBarExtra("MarkdownFerry", systemImage: "doc.text") {
-            WindowVisibilityToggle(windowID: ServerWindow.id)
+            ServerWindowView(session: session)
         }
-        .menuBarExtraStyle(.menu)
+        .menuBarExtraStyle(.window)
     }
-}
-
-enum ServerWindow {
-    static let id = "server"
 }

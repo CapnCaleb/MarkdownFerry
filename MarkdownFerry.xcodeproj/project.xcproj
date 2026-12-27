@@ -25,8 +25,10 @@
       "children": [
         { "path": "<PRODUCTS>/MarkdownFerry.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
         { "path": "<PRODUCTS>/MarkdownFerryServer.app", "id": "000000000000000000000121", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/MarkdownFerryServerTests.xctest", "id": "3C56F96330E0CA8A00D8612D", "type": "wrapper.cfbundle", "index": false },
       ],
     },
+    { "kind": "folder", "path": "MarkdownFerryServerTests", "target-membership": [ "MarkdownFerryServerTests" ] },
   ],
   "targets": [
     {
@@ -131,6 +133,49 @@
         "SWIFT_EMIT_LOC_STRINGS": "YES",
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "5.0",
+      },
+    }, {
+      "name": "MarkdownFerryServerTests",
+      "id": "3C56F96230E0CA8A00D8612D",
+      "product": "Products/MarkdownFerryServerTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "MarkdownFerryServer",
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+      ],
+      "package-product-members": [
+        {
+          "package": "FerryKit",
+          "product-name": "FerryKit",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+      ],
+      "build-settings": {
+        "BUNDLE_LOADER": "$(TEST_HOST)",
+        "CODE_SIGN_STYLE": "Automatic",
+        "CURRENT_PROJECT_VERSION": "1",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "@executable_path/../Frameworks",
+          "@loader_path/../Frameworks",
+        ],
+        "MACOSX_DEPLOYMENT_TARGET": "27.0",
+        "MARKETING_VERSION": "1.0",
+        "OTHER_LDFLAGS": [
+          "-framework",
+          "AppIntents",
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.caleb.markdownferry.server.tests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SDKROOT": "macosx",
+        "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
+        "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
+        "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
+        "SWIFT_VERSION": "5.0",
+        "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/MarkdownFerryServer.app/Contents/MacOS/MarkdownFerryServer",
       },
     },
   ],
