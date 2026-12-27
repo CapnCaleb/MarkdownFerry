@@ -2,6 +2,7 @@ import Foundation
 import Network
 import Synchronization
 import Testing
+import UIKit
 import FerryKit
 @testable import MarkdownFerry
 
@@ -229,6 +230,105 @@ func selectionMenuAddsActionsOnlyForANonEmptySelection() {
     #expect(SelectionMenu.actions(from: [], selectedText: "hello").isEmpty)
     #expect(SelectionMenu.actions(from: [clip], selectedText: "").isEmpty)
     #expect(SelectionMenu.actions(from: [clip], selectedText: "hello").map(\.title) == ["Clip"])
+}
+
+@Test
+@MainActor
+func selectionMenuDropsShareAndKeepsCopy() {
+    let copy = UIAction(title: "Copy") { _ in }
+    let share = UIMenu(title: "Share", identifier: .share, children: [
+        UIAction(title: "Save to Files") { _ in },
+    ])
+    let lookUp = UIAction(title: "Look Up") { _ in }
+    let clip = SelectionMenuAction(title: "Clip", systemImage: "doc.on.clipboard") { _ in }
+    let elements = SelectionMenu.menuElements(
+        suggested: [copy, share, lookUp],
+        extras: [clip],
+        selectedText: "hello"
+    )
+    #expect(elements.map(\.title) == ["Copy", "Look Up", "Clip"])
+
+    let nested = UIMenu(title: "More", children: [share, copy])
+    let unwrapped = SelectionMenu.menuElements(suggested: [nested], extras: [], selectedText: "hello")
+    let menu = unwrapped.first as? UIMenu
+    #expect(menu?.title == "More")
+    #expect(menu?.children.map(\.title) == ["Copy"])
+
+    let emptySelection = SelectionMenu.menuElements(
+        suggested: [copy, share],
+        extras: [clip],
+        selectedText: ""
+    )
+    #expect(emptySelection.map(\.title) == ["Copy"])
+}
+
+@Test
+@MainActor
+func aLocalFileStaysInMemoryAndIsGoneAfterRelaunch() async throws {
+    let suite = "MarkdownFerryTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let preference = ReadingThemePreference(defaults: defaults)
+    let session = ViewerSession(
+        browsing: false,
+        pairing: try FerryPairing(store: ViewerMemoryKeyStore()),
+        themes: preference
+    )
+
+    let windowID = session.openLocal(title: "Notes.md", markdown: "secret text")
+    let opened = session.makeDocumentWindow(windowID)
+    #expect(opened.phase == .ready)
+    #expect(opened.title == "Notes.md")
+    #expect(opened.text == "secret text")
+    #expect(opened.themeID == .automatic)
+    #expect(!opened.updateAvailable)
+    #expect(!opened.removed)
+
+    opened.loadIfNeeded()
+    try await Task.sleep(for: .milliseconds(50))
+    await opened.reload()
+    #expect(opened.phase == .ready)
+    #expect(opened.text == "secret text")
+
+    opened.selectTheme(.sepia)
+    let next = session.makeDocumentWindow(session.openLocal(title: "Other.md", markdown: "other"))
+    #expect(opened.themeID == .sepia)
+    #expect(next.themeID == .sepia)
+    #expect(next.text == "other")
+
+    let restored = session.makeDocumentWindow(DocumentWindowID())
+    #expect(restored.phase == .gone)
+    #expect(restored.text == nil)
+
+    let data = try JSONEncoder().encode(windowID)
+    let encoded = String(decoding: data, as: UTF8.self)
+    #expect(!encoded.contains("secret"))
+    #expect(!encoded.contains("Notes"))
+
+    let stored = defaults.persistentDomain(forName: suite) ?? [:]
+    let blob = stored.values.map { String(describing: $0) }.joined(separator: " ")
+    #expect(stored[ReadingThemePreference.storageKey] as? String == ReadingTheme.sepia.rawValue)
+    #expect(!blob.contains("secret"))
+    #expect(!blob.contains("Notes"))
+}
+
+@Test
+@MainActor
+func aLocalWindowReleases() {
+    weak var weakModel: DocumentWindowModel?
+    do {
+        let model = DocumentWindowModel(
+            windowID: DocumentWindowID(),
+            title: "Notes.md",
+            markdown: "secret text",
+            preference: .standard
+        )
+        weakModel = model
+        #expect(model.phase == .ready)
+        #expect(model.text == "secret text")
+        #expect(model.title == "Notes.md")
+    }
+    #expect(weakModel == nil)
 }
 
 @Test

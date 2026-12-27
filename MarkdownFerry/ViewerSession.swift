@@ -1,12 +1,13 @@
 import FerryKit
+import Foundation
 import Network
 import Observation
 
 /// Browses for Macs, remembers which are paired, and keeps each open window's identity.
 ///
-/// An open window is a ``DocumentWindowID`` plus the Mac and document it should fetch.
-/// The text is not stored here. After a relaunch the map is empty, so a restored window
-/// has nothing to show.
+/// A served window is a ``DocumentWindowID`` plus the Mac and document it should fetch.
+/// A local file's text is kept here too, in memory, so the window can be built again in
+/// this process. After a relaunch the map is empty, so a restored window has nothing to show.
 @MainActor
 @Observable
 final class ViewerSession {
@@ -20,8 +21,18 @@ final class ViewerSession {
     @ObservationIgnored private var opens: [DocumentWindowID: OpenRequest] = [:]
 
     private struct OpenRequest {
-        let macID: FerryDeviceID
-        let documentID: DocumentID
+        enum Source {
+            case mac(FerryDeviceID, DocumentID)
+            case local(title: String, markdown: String)
+        }
+
+        let source: Source
+    }
+
+    /// Where the system puts a file when Open In copies it into the app.
+    static var inboxDirectory: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appending(path: "Inbox", directoryHint: .isDirectory)
     }
 
     var pairingAvailable: Bool { pairing != nil }
@@ -73,22 +84,46 @@ final class ViewerSession {
     /// Records a new window. The caller opens that id. The text is fetched by the window.
     func open(macID: FerryDeviceID, documentID: DocumentID) -> DocumentWindowID {
         let id = DocumentWindowID()
-        opens[id] = OpenRequest(macID: macID, documentID: documentID)
+        opens[id] = OpenRequest(source: .mac(macID, documentID))
+        return id
+    }
+
+    /// Reads `url` into memory and records a window for it. The caller opens that id.
+    func openFile(at url: URL) throws(LocalMarkdownError) -> DocumentWindowID {
+        let document = try LocalMarkdownFile.read(url, inboxDirectory: Self.inboxDirectory)
+        return openLocal(title: document.title, markdown: document.markdown)
+    }
+
+    /// Records a window whose text is already in memory.
+    func openLocal(title: String, markdown: String) -> DocumentWindowID {
+        let id = DocumentWindowID()
+        opens[id] = OpenRequest(source: .local(title: title, markdown: markdown))
         return id
     }
 
     /// A window the user opened in this process, or a restored window with nothing to show.
     func makeDocumentWindow(_ windowID: DocumentWindowID?) -> DocumentWindowModel {
-        guard let windowID,
-              let request = opens[windowID],
-              let library = libraries[request.macID] else {
+        guard let windowID, let request = opens[windowID] else {
             return .restored(preference: themes)
         }
-        return DocumentWindowModel(
-            windowID: windowID,
-            documentID: request.documentID,
-            channel: library,
-            preference: themes
-        )
+        switch request.source {
+        case .mac(let macID, let documentID):
+            guard let library = libraries[macID] else {
+                return .restored(preference: themes)
+            }
+            return DocumentWindowModel(
+                windowID: windowID,
+                documentID: documentID,
+                channel: library,
+                preference: themes
+            )
+        case .local(let title, let markdown):
+            return DocumentWindowModel(
+                windowID: windowID,
+                title: title,
+                markdown: markdown,
+                preference: themes
+            )
+        }
     }
 }

@@ -17,8 +17,9 @@ struct NoticeSubscription {
 
 /// The text of one open document. It lives in this object and nowhere else.
 ///
-/// A restored window has no channel, so it has no text. A change notice never replaces
-/// the text. The reader reloads when they ask.
+/// A restored window has no channel, so it has no text. A file opened on this device is
+/// already in memory and has no channel either. A change notice never replaces the text.
+/// The reader reloads a served document when they ask.
 @MainActor
 @Observable
 final class DocumentWindowModel {
@@ -71,6 +72,23 @@ final class DocumentWindowModel {
     /// The text is still absent. Chrome uses whatever theme was saved last.
     static func restored(preference: ReadingThemePreference = .standard) -> DocumentWindowModel {
         DocumentWindowModel(windowID: nil, documentID: nil, channel: nil, preference: preference)
+    }
+
+    /// A file already read into this process. There is nothing to fetch and nothing to reload.
+    init(
+        windowID: DocumentWindowID,
+        title: String,
+        markdown: String,
+        preference: ReadingThemePreference
+    ) {
+        self.windowID = windowID
+        self.documentID = nil
+        self.channel = nil
+        self.preference = preference
+        self.themeID = preference.identifier
+        self.title = title
+        self.text = markdown
+        self.phase = .ready
     }
 
     /// Changes this window and remembers the identifier for the next document opened on this device.

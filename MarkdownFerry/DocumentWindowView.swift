@@ -6,20 +6,29 @@ struct DocumentWindowView: View {
     var session: ViewerSession
     var windowID: DocumentWindowID?
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model: DocumentWindowModel?
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let model {
-                    DocumentWindowContent(model: model)
-                } else {
-                    ProgressView("Opening")
+        ZStack {
+            NavigationStack {
+                Group {
+                    if let model {
+                        DocumentWindowContent(model: model)
+                    } else {
+                        ProgressView("Opening")
+                    }
                 }
+                .containerBackground(pageColor, for: .navigation)
+                .preferredColorScheme(readingColorScheme(readingTheme.chrome))
+                .toolbarColorScheme(readingColorScheme(readingTheme.chrome), for: .navigationBar)
             }
-            .containerBackground(pageColor, for: .navigation)
-            .preferredColorScheme(readingColorScheme(readingTheme.chrome))
-            .toolbarColorScheme(readingColorScheme(readingTheme.chrome), for: .navigationBar)
+            .accessibilityHidden(scenePhase != .active)
+            if scenePhase != .active {
+                pageColor
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+            }
         }
         .onAppear {
             adopt(windowID)
@@ -50,6 +59,7 @@ struct DocumentWindowView: View {
 
 private struct DocumentWindowContent: View {
     @Bindable var model: DocumentWindowModel
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -86,7 +96,7 @@ private struct DocumentWindowContent: View {
                     }
             }
         }
-        .navigationTitle(model.title)
+        .navigationTitle(scenePhase == .active ? model.title : "")
         .navigationBarTitleDisplayMode(.inline)
         .containerBackground(DocumentTextDrawing.color(model.theme.background), for: .navigation)
         .preferredColorScheme(readingColorScheme(model.themeID.chrome))

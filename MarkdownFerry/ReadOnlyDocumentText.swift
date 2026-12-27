@@ -21,11 +21,46 @@ nonisolated struct SelectionMenuAction: Identifiable, Sendable {
     }
 }
 
-/// Chooses which extra edit-menu actions apply to the current selection. An empty selection keeps the system menu.
-nonisolated enum SelectionMenu {
+/// Chooses the edit menu for the current selection.
+///
+/// An empty selection keeps the system menu. A selection keeps the suggested actions, except Share,
+/// and then any extra actions. Copy stays. Share would present a share sheet.
+enum SelectionMenu {
     static func actions(from actions: [SelectionMenuAction], selectedText: String) -> [SelectionMenuAction] {
         guard !selectedText.isEmpty else { return [] }
         return actions
+    }
+
+    static func menuElements(
+        suggested: [UIMenuElement],
+        extras: [SelectionMenuAction],
+        selectedText: String
+    ) -> [UIMenuElement] {
+        let kept = suggested.compactMap { withoutExport($0) }
+        let added = actions(from: extras, selectedText: selectedText).map { action in
+            UIAction(title: action.title, image: UIImage(systemName: action.systemImage)) { _ in
+                action.perform(selectedText)
+            }
+        }
+        return kept + added
+    }
+
+    static func withoutExport(_ element: UIMenuElement) -> UIMenuElement? {
+        if isShare(element) { return nil }
+        guard let menu = element as? UIMenu else { return element }
+        let children = menu.children.compactMap { withoutExport($0) }
+        if children.count == menu.children.count { return menu }
+        return menu.replacingChildren(children)
+    }
+
+    static func isShare(_ element: UIMenuElement) -> Bool {
+        if let menu = element as? UIMenu, menu.identifier == .share {
+            return true
+        }
+        if let action = element as? UIAction, action.identifier.rawValue == UIMenu.Identifier.share.rawValue {
+            return true
+        }
+        return false
     }
 }
 
@@ -68,6 +103,8 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
         view.topEdgeEffect.isHidden = false
         view.bottomEdgeEffect.isHidden = false
         view.delegate = context.coordinator
+        view.textDragDelegate = context.coordinator
+        view.textDragInteraction?.isEnabled = false
         let coordinator = context.coordinator
         view.onLayout = { [weak view, weak coordinator] in
             guard let view, let coordinator else { return }
@@ -79,6 +116,8 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
     func updateUIView(_ textView: FerryTextView, context: Context) {
         let coordinator = context.coordinator
         coordinator.actions = selectionActions
+        textView.textDragDelegate = coordinator
+        textView.textDragInteraction?.isEnabled = false
         textView.onLayout = { [weak textView, weak coordinator] in
             guard let textView, let coordinator else { return }
             coordinator.applyPending(in: textView)
@@ -116,7 +155,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
         coordinator.applyPending(in: textView)
     }
 
-    final class Coordinator: NSObject, UITextViewDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UITextDragDelegate {
         var actions: [SelectionMenuAction] = []
         var outline: [MarkdownHeading] = []
         var token: DrawToken?
@@ -180,14 +219,19 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             suggestedActions: [UIMenuElement]
         ) -> UIMenu? {
             let selected = selectedText(in: textView, ranges: ranges)
-            let extras = SelectionMenu.actions(from: actions, selectedText: selected)
-            guard !extras.isEmpty else { return nil }
-            let items = extras.map { action in
-                UIAction(title: action.title, image: UIImage(systemName: action.systemImage)) { _ in
-                    action.perform(selected)
-                }
-            }
-            return UIMenu(children: suggestedActions + items)
+            guard !selected.isEmpty else { return nil }
+            return UIMenu(children: SelectionMenu.menuElements(
+                suggested: suggestedActions,
+                extras: actions,
+                selectedText: selected
+            ))
+        }
+
+        func textDraggableView(
+            _ textDraggableView: UIView & UITextDraggable,
+            itemsForDrag dragRequest: UITextDragRequest
+        ) -> [UIDragItem] {
+            []
         }
 
         func textView(
@@ -279,6 +323,12 @@ extension ReadOnlyDocumentText.Coordinator {
 final class FerryTextView: UITextView {
     var onLayout: (() -> Void)?
     private var deliveringLayout = false
+
+    /// Copy stays on this device. The general pasteboard is the normal copy; it is not handed off.
+    override func copy(_ sender: Any?) {
+        guard let range = selectedTextRange, let selected = text(in: range), !selected.isEmpty else { return }
+        UIPasteboard.general.setObjects([selected], localOnly: true, expirationDate: nil)
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()

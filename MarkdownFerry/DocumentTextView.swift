@@ -10,6 +10,7 @@ struct DocumentTextView: View {
     var selectionActions: [SelectionMenuAction] = []
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
     @State private var rendered: RenderedMarkdown
     @State private var showingOutline = false
     @State private var jumpAnchor: HeadingAnchor?
@@ -51,10 +52,18 @@ struct DocumentTextView: View {
                         Image(systemName: "list.bullet")
                     }
                     .accessibilityLabel("Headings")
-                    .popover(isPresented: $showingOutline) {
+                    .popover(isPresented: Binding(
+                        get: { showingOutline && scenePhase == .active },
+                        set: { showingOutline = $0 }
+                    )) {
                         outlineList
                     }
                 }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                showingOutline = false
             }
         }
         .onChange(of: markdown) { _, newValue in

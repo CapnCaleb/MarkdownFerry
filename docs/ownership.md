@@ -6,20 +6,20 @@ Each file has one owner and one job. Change a file only to do that job.
 
 | File | Job |
 | --- | --- |
-| `MarkdownFerry/MarkdownFerryApp.swift` | Viewer scenes: the Mac browser, and one window per opened document. Links FerryKit. |
-| `MarkdownFerry/ViewerSession.swift` | Browse, pairing, per-Mac libraries, and the in-memory map of open window ids. |
+| `MarkdownFerry/MarkdownFerryApp.swift` | Viewer scenes: the Mac browser, and one window per opened document. Links FerryKit. The shared URL cache does not write to disk. |
+| `MarkdownFerry/ViewerSession.swift` | Browse, pairing, per-Mac libraries, and the in-memory map of open windows, including a local file's text. |
 | `MarkdownFerry/ViewerDeviceName.swift` | The name this install sends in hello. |
 | `MarkdownFerry/ViewerLayout.swift` | Spacing shared by the viewer screens. |
-| `MarkdownFerry/MacBrowserView.swift` | Main window: discovered Macs, and the selected Mac's library. |
+| `MarkdownFerry/MacBrowserView.swift` | Main window: discovered Macs, the selected Mac's library, and opening a local file. |
 | `MarkdownFerry/MacLibraryModel.swift` | Screen model for one Mac: connect, passcode, document list, unpair. |
 | `MarkdownFerry/MacLibraryView.swift` | One Mac's documents, passcode prompt, and unpair. |
 | `MarkdownFerry/PasscodeEntryView.swift` | The six-digit code the Mac is showing. |
 | `MarkdownFerry/DocumentWindowID.swift` | Window identifier. It is not the document text. |
-| `MarkdownFerry/DocumentWindowModel.swift` | Screen model for one document window: fetch, reload offer, the gone state, and the theme captured at open. |
-| `MarkdownFerry/DocumentWindowView.swift` | One document window's chrome: title, theme, reload, and the gone state. |
+| `MarkdownFerry/DocumentWindowModel.swift` | Screen model for one document window: fetch, a file already in memory, reload offer, the gone state, and the theme captured at open. |
+| `MarkdownFerry/DocumentWindowView.swift` | One document window's chrome: title, theme, reload, the gone state, and the app-switcher cover. |
 | `MarkdownFerry/ReadingThemePreference.swift` | Device-local last reading theme. UserDefaults stores the identifier only. |
 | `MarkdownFerry/DocumentTextView.swift` | Document body: rendered markdown, the heading list, and jump requests. |
-| `MarkdownFerry/ReadOnlyDocumentText.swift` | Read-only TextKit 2 text view, theme drawing, and the selection-menu extension point. |
+| `MarkdownFerry/ReadOnlyDocumentText.swift` | Read-only TextKit 2 text view, theme drawing, and the selection menu. Copy stays on this device. Share and drag-out do not. |
 | `MarkdownFerry/Assets.xcassets` | Viewer asset catalog. |
 
 ## MarkdownFerryServer (macOS menu bar)
@@ -41,7 +41,7 @@ Each file has one owner and one job. Change a file only to do that job.
 
 | File | Job |
 | --- | --- |
-| `MarkdownFerryTests/ViewerModelTests.swift` | Lifetime tests for the viewer screen models, the in-memory window rules, and per-window themes. |
+| `MarkdownFerryTests/ViewerModelTests.swift` | Lifetime tests for the viewer screen models, the in-memory window rules, local files, and per-window themes. |
 
 ## FerryKit
 
@@ -73,6 +73,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/MarkdownPresentation.swift` | Per-run style attribute the viewer turns into a system font, color, and optional heading shadow. |
 | `FerryKit/Sources/FerryKit/RenderedMarkdown.swift` | Parses markdown into an attributed string and a heading outline. |
 | `FerryKit/Sources/FerryKit/SecurityScopedFileSource.swift` | macOS bookmark, fresh read, and file-system watch for one vended file. |
+| `FerryKit/Sources/FerryKit/LocalMarkdownFile.swift` | One-shot read of a markdown file into memory. No bookmark. An inbox copy is deleted. |
 | `FerryKit/Sources/FerryKit/FerryDocumentServer.swift` | Hello, list, fetch, and added, changed, and removed notices on an admitted connection. |
 | `FerryKit/Sources/FerryKit/FerryDocumentClient.swift` | Viewer side of one admitted connection: hello, list, fetch, and notices. |
 | `FerryKit/Sources/FerryKit/FerryMacLink.swift` | One viewer connection to one Mac: passcode or stored key, then the document list. |
@@ -89,6 +90,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Tests/FerryKitTests/DocumentClientTests.swift` | Viewer list, fetch, notices, and a trusted reconnect. |
 | `FerryKit/Tests/FerryKitTests/MarkdownRenderingTests.swift` | Parsed markdown, the heading outline, and reading-place matching. |
 | `FerryKit/Tests/FerryKitTests/ThemeContrastTests.swift` | Contrast of each reading theme, and that fixed themes do not follow appearance. |
+| `FerryKit/Tests/FerryKitTests/LocalMarkdownFileTests.swift` | In-memory reads, rejected files, and inbox copies that are deleted. |
 
 ## Project
 
@@ -98,7 +100,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry.xcodeproj/project.xcproj` | App targets, the FerryKit dependency, and build settings. |
 | `MarkdownFerry.xcodeproj/xcshareddata/xcschemes/MarkdownFerry.xcscheme` | Builds, tests, and runs the viewer. |
 | `MarkdownFerry.xcodeproj/xcshareddata/xcschemes/MarkdownFerryServer.xcscheme` | Builds, tests, and runs the menu bar server. |
-| `Config/MarkdownFerry-Info.plist` | Viewer local-network usage string and Bonjour service list. |
+| `Config/MarkdownFerry-Info.plist` | Viewer local-network usage string, Bonjour service list, and document types for Open In. |
 | `Config/MarkdownFerryServer-Info.plist` | Server local-network usage string and Bonjour service list. |
 | `Config/MarkdownFerryServer.entitlements` | Sandbox network server and client for the menu bar app. |
 
@@ -115,3 +117,4 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0005-ios-browse-and-fetch.md` | Viewer browse, passcode, in-memory windows, and the hello name. |
 | `docs/decisions/0006-renderer.md` | Markdown rendering, the text view, heading navigation, and `documentAdded`. |
 | `docs/decisions/0007-themes.md` | Reading themes, the picker, and the last-selected identifier. |
+| `docs/decisions/0008-privacy.md` | App-switcher cover, no export, local files read into memory, and the disk-write audit. |
