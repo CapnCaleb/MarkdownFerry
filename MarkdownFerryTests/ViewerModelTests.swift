@@ -547,6 +547,198 @@ func theHistoryFilterIsNotSavedAndFallsBackWhenThatComputerIsGone() throws {
     #expect(cleared.filter == nil)
 }
 
+@Test
+@MainActor
+func aSceneThatSupportsMultipleWindowsOpensAWindow() throws {
+    let directory = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let session = makeSession(directory: directory)
+    let opener = DocumentOpener()
+    let windowID = session.openLocal(title: "Notes.md", markdown: "secret text")
+    var opened: [DocumentWindowID] = []
+
+    opener.openDocument(windowID, in: session, supportsMultipleWindows: true) { opened.append($0) }
+
+    #expect(opener.destination(supportsMultipleWindows: true) == .window)
+    #expect(opened == [windowID])
+    #expect(opener.presented == nil)
+    #expect(session.makeDocumentWindow(windowID).text == "secret text")
+    #expect(session.history.isEmpty)
+}
+
+@Test
+@MainActor
+func aSceneWithoutMultipleWindowsPresentsInTheScene() throws {
+    let directory = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let session = makeSession(directory: directory)
+    let opener = DocumentOpener()
+    let windowID = session.openLocal(title: "Notes.md", markdown: "secret text")
+    var opened: [DocumentWindowID] = []
+
+    opener.openDocument(windowID, in: session, supportsMultipleWindows: false) { opened.append($0) }
+
+    #expect(opener.destination(supportsMultipleWindows: false) == .inApp)
+    #expect(opened.isEmpty)
+    #expect(opener.presented == windowID)
+    #expect(session.makeDocumentWindow(windowID).text == "secret text")
+}
+
+@Test
+@MainActor
+func anInAppOpenReplacesTheDocumentAlreadyShowing() throws {
+    let directory = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let session = makeSession(directory: directory)
+    let opener = DocumentOpener()
+    let first = session.openLocal(title: "A.md", markdown: "alpha")
+    let second = session.openLocal(title: "B.md", markdown: "beta")
+    var opened: [DocumentWindowID] = []
+
+    opener.openDocument(first, in: session, supportsMultipleWindows: false) { opened.append($0) }
+    opener.openDocument(second, in: session, supportsMultipleWindows: true) { opened.append($0) }
+    #expect(opened == [second])
+    #expect(opener.presented == first)
+    #expect(session.makeDocumentWindow(first).text == "alpha")
+
+    opener.openDocument(second, in: session, supportsMultipleWindows: false) { opened.append($0) }
+    #expect(opened == [second])
+    #expect(opener.presented == second)
+    #expect(session.makeDocumentWindow(first).phase == .gone)
+    #expect(session.makeDocumentWindow(first).text == nil)
+    #expect(session.makeDocumentWindow(second).text == "beta")
+}
+
+@Test
+@MainActor
+func anInAppOpenRecordsHistoryOnce() throws {
+    let directory = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let session = makeSession(directory: directory)
+    let opener = DocumentOpener()
+    let notes = directory.appending(path: "Notes.md")
+    try Data("secret text\n".utf8).write(to: notes)
+    var opened: [DocumentWindowID] = []
+
+    let windowID = try session.openFile(at: notes)
+    opener.openDocument(windowID, in: session, supportsMultipleWindows: false) { opened.append($0) }
+    #expect(opened.isEmpty)
+    #expect(opener.presented == windowID)
+    #expect(session.history.history.entries.count == 1)
+    let historyFile = directory.appending(path: "history.json")
+    let saved = try Data(contentsOf: historyFile)
+    #expect(!String(decoding: saved, as: UTF8.self).contains("secret"))
+
+    let showing = session.makeDocumentWindow(windowID)
+    #expect(showing.text == "secret text\n")
+    #expect(showing.title == "Notes.md")
+    _ = session.makeDocumentWindow(windowID)
+    #expect(session.history.history.entries.count == 1)
+    #expect(try Data(contentsOf: historyFile) == saved)
+
+    opener.dismiss(in: session)
+    #expect(opener.presented == nil)
+    let gone = session.makeDocumentWindow(windowID)
+    #expect(gone.phase == .gone)
+    #expect(gone.text == nil)
+    _ = session.makeDocumentWindow(windowID)
+    opener.dismiss(in: session)
+    #expect(session.history.history.entries.count == 1)
+    #expect(session.history.sections.map(\.computerName) == ["On This iPhone"])
+    #expect(try Data(contentsOf: historyFile) == saved)
+
+    let again = try session.openFile(at: notes)
+    opener.openDocument(again, in: session, supportsMultipleWindows: false) { opened.append($0) }
+    #expect(opened.isEmpty)
+    #expect(opener.presented == again)
+    #expect(session.history.history.entries.count == 1)
+    #expect(session.makeDocumentWindow(again).text == "secret text\n")
+}
+
+@Test
+@MainActor
+func aRepeatedFileURLIsOpenedOnce() throws {
+    let directory = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let opener = DocumentOpener()
+    let notes = directory.appending(path: "Inbox").appending(path: "Notes.md")
+    let other = directory.appending(path: "Other.md")
+    let web = try #require(URL(string: "https://example.com/notes"))
+
+    opener.receive(fileURL: notes)
+    opener.receive(fileURL: notes)
+    opener.receive(fileURL: web)
+    #expect(opener.pendingFileURL == notes)
+    #expect(opener.takePendingFileURLs() == [notes])
+    #expect(opener.takePendingFileURLs().isEmpty)
+
+    opener.receive(fileURL: notes)
+    #expect(opener.pendingFileURL == nil)
+    opener.finishedOpening(notes)
+    opener.receive(fileURL: notes)
+    #expect(opener.pendingFileURL == nil)
+
+    try Data("other\n".utf8).write(to: other)
+    opener.receive(fileURL: other)
+    opener.receive(fileURL: web)
+    #expect(opener.takePendingFileURLs() == [other])
+    opener.finishedOpening(other)
+    opener.receive(fileURL: other)
+    #expect(opener.pendingFileURL == other)
+}
+
+@Test
+@MainActor
+func documentOpenerReleases() throws {
+    let directory = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    weak var weakOpener: DocumentOpener?
+    do {
+        let session = makeSession(directory: directory)
+        let opener = DocumentOpener()
+        weakOpener = opener
+        let windowID = session.openLocal(title: "Notes.md", markdown: "secret text")
+        opener.openDocument(windowID, in: session, supportsMultipleWindows: false) { _ in }
+        #expect(opener.presented == windowID)
+        opener.dismiss(in: session)
+        #expect(opener.presented == nil)
+        #expect(session.makeDocumentWindow(windowID).text == nil)
+    }
+    #expect(weakOpener == nil)
+}
+
+@Test
+@MainActor
+func anInAppDocumentModelReleases() throws {
+    let directory = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let session = makeSession(directory: directory)
+    let windowID = session.openLocal(title: "Notes.md", markdown: "secret text")
+    weak var weakModel: DocumentWindowModel?
+    do {
+        let model = session.makeDocumentWindow(windowID)
+        weakModel = model
+        #expect(model.text == "secret text")
+    }
+    #expect(weakModel == nil)
+    session.releaseWindow(windowID)
+    let gone = session.makeDocumentWindow(windowID)
+    #expect(gone.phase == .gone)
+    #expect(gone.text == nil)
+}
+
+@MainActor
+private func makeSession(directory: URL) -> ViewerSession {
+    ViewerSession(
+        browsing: false,
+        pairing: nil,
+        history: HistoryModel(
+            store: OpenHistoryStore(fileURL: directory.appending(path: "history.json"))
+        ),
+        localComputerName: "On This iPhone"
+    )
+}
+
 private func makeTemporaryDirectory() throws -> URL {
     let url = FileManager.default.temporaryDirectory
         .appending(path: "MarkdownFerry-\(UUID().uuidString)", directoryHint: .isDirectory)

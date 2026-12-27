@@ -4,11 +4,12 @@ import Network
 import Observation
 import UIKit
 
-/// Browses for Macs, remembers which are paired, and keeps each open window's identity.
+/// Browses for Macs, remembers which are paired, and keeps each open document's identity.
 ///
 /// A served window is a ``DocumentWindowID`` plus the Mac and document it should fetch.
-/// A local file's text is kept here too, in memory, so the window can be built again in
-/// this process. After a relaunch the map is empty, so a restored window has nothing to show.
+/// A local file's text is kept here too, in memory, so a window can be built again in
+/// this process. An in-app document is removed when the reader closes it. After a relaunch
+/// the map is empty, so a restored window has nothing to show.
 /// History records the file name and the computer, not the text.
 @MainActor
 @Observable
@@ -136,6 +137,15 @@ final class ViewerSession {
         let id = DocumentWindowID()
         opens[id] = OpenRequest(source: .local(title: title, markdown: markdown))
         return id
+    }
+
+    /// Drops the text kept for a document the reader closed inside this scene.
+    ///
+    /// An iPad window is not released here. Its text stays for this process so that
+    /// window can be built again. A model made for `windowID` after this is the gone state.
+    /// This does not record history.
+    func releaseWindow(_ windowID: DocumentWindowID) {
+        opens.removeValue(forKey: windowID)
     }
 
     /// A window the user opened in this process, or a restored window with nothing to show.

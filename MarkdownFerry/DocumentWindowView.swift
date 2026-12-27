@@ -1,10 +1,14 @@
 import FerryKit
 import SwiftUI
 
-/// One document in its own window. The text stays in the model for this process only.
+/// One document, in its own window or filling the scene. The text stays in the model.
+///
+/// `onDismiss` is set when the document fills the scene. A window leaves it nil and
+/// closes with the system control.
 struct DocumentWindowView: View {
     var session: ViewerSession
     var windowID: DocumentWindowID?
+    var onDismiss: (() -> Void)? = nil
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var model: DocumentWindowModel?
@@ -22,6 +26,13 @@ struct DocumentWindowView: View {
                 .containerBackground(pageColor, for: .navigation)
                 .preferredColorScheme(readingColorScheme(readingTheme.chrome))
                 .toolbarColorScheme(readingColorScheme(readingTheme.chrome), for: .navigationBar)
+                .toolbar {
+                    if let onDismiss {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done", action: onDismiss)
+                        }
+                    }
+                }
             }
             .accessibilityHidden(scenePhase != .active)
             if scenePhase != .active {

@@ -6,9 +6,10 @@ Each file has one owner and one job. Change a file only to do that job.
 
 | File | Job |
 | --- | --- |
-| `MarkdownFerry/MarkdownFerryApp.swift` | Viewer scenes: the root window, and one window per opened document. Links FerryKit. The shared URL cache does not write to disk. |
-| `MarkdownFerry/ViewerRootView.swift` | The viewer's root: History and Macs, the file picker, and Open In. |
-| `MarkdownFerry/ViewerSession.swift` | Browse, pairing, per-Mac libraries, history recording, and the in-memory map of open windows, including a local file's text. |
+| `MarkdownFerry/MarkdownFerryApp.swift` | Viewer scenes: the root window, and one window per opened document. External events go to the root. Links FerryKit. The shared URL cache does not write to disk. |
+| `MarkdownFerry/ViewerRootView.swift` | The viewer's root: History and Macs, the file picker, Open In, and the in-app document cover. |
+| `MarkdownFerry/DocumentOpener.swift` | Chooses a new window or this scene for an open, and holds the document shown in this scene. |
+| `MarkdownFerry/ViewerSession.swift` | Browse, pairing, per-Mac libraries, history recording, and the in-memory map of open documents, including a local file's text. An in-app document is dropped from the map when it is closed. |
 | `MarkdownFerry/ViewerDeviceName.swift` | The name this install sends in hello. |
 | `MarkdownFerry/ViewerLayout.swift` | Spacing shared by the viewer screens. |
 | `MarkdownFerry/HistoryModel.swift` | Screen model for history: the filter, this device's section name, and the store. |
@@ -19,7 +20,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry/PasscodeEntryView.swift` | The six-digit code the Mac is showing. |
 | `MarkdownFerry/DocumentWindowID.swift` | Window identifier. It is not the document text. |
 | `MarkdownFerry/DocumentWindowModel.swift` | Screen model for one document window: fetch, a file already in memory, reload offer, the gone state, and the theme captured at open. |
-| `MarkdownFerry/DocumentWindowView.swift` | One document window's chrome: title, theme, reload, the gone state, and the app-switcher cover. |
+| `MarkdownFerry/DocumentWindowView.swift` | One document's chrome, in a window or filling the scene: title, theme, reload, Done when it fills the scene, the gone state, and the app-switcher cover. |
 | `MarkdownFerry/ReadingThemePreference.swift` | Device-local last reading theme. UserDefaults stores the identifier only. |
 | `MarkdownFerry/DocumentTextView.swift` | Document body: rendered markdown, the heading list, and jump requests. |
 | `MarkdownFerry/ReadOnlyDocumentText.swift` | Read-only TextKit 2 text view, theme drawing, and the selection menu. Copy stays on this device. Share and drag-out do not. |
@@ -44,7 +45,7 @@ Each file has one owner and one job. Change a file only to do that job.
 
 | File | Job |
 | --- | --- |
-| `MarkdownFerryTests/ViewerModelTests.swift` | Lifetime tests for the viewer screen models, the in-memory window rules, local files, per-window themes, and history. |
+| `MarkdownFerryTests/ViewerModelTests.swift` | Lifetime tests for the viewer screen models, the in-memory window rules, local files, per-window themes, history, and which scene an open uses. |
 
 ## FerryKit
 
@@ -127,6 +128,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0008-privacy.md` | App-switcher cover, no export, local files read into memory, and the disk-write audit. |
 | `docs/decisions/0009-finish.md` | Lifetime release, idle work, the notarization script, and the Instruments checklist. |
 | `docs/decisions/0010-history.md` | History of opened names, the plus button, and the Application Support file. |
+| `docs/decisions/0011-iphone-in-app-documents.md` | iPhone documents open in the scene. iPad documents stay in their own windows. |
 | `scripts/release-mac.sh` | Archives, notarizes, staples, and zips the Mac app. Team ID and notary profile come from the environment. |
 | `README.md` | What the apps are, privacy, how to build and pair, the license, and the release checklist. |
 | `LICENSE` | MIT license. Copyright holder Caleb. |

@@ -4,6 +4,7 @@ import FerryKit
 /// Macs found on the local network, and the documents of the one you select.
 struct MacBrowserView: View {
     var session: ViewerSession
+    var opener: DocumentOpener
 
     @State private var selection: FerryDeviceID?
 
@@ -31,9 +32,9 @@ struct MacBrowserView: View {
     @ViewBuilder
     private var detail: some View {
         if let selection, let mac = session.browser.macs.first(where: { $0.id == selection }) {
-            MacLibraryLoader(mac: mac, session: session)
+            MacLibraryLoader(mac: mac, session: session, opener: opener)
         } else if let selection, let model = session.existingLibrary(selection) {
-            MacLibraryView(model: model, session: session)
+            MacLibraryView(model: model, session: session, opener: opener)
         } else if !session.pairingAvailable {
             ContentUnavailableView(
                 "Pairing Is Unavailable",
@@ -73,12 +74,13 @@ struct MacBrowserView: View {
 private struct MacLibraryLoader: View {
     var mac: DiscoveredMac
     var session: ViewerSession
+    var opener: DocumentOpener
     @State private var model: MacLibraryModel?
 
     var body: some View {
         Group {
             if let model {
-                MacLibraryView(model: model, session: session)
+                MacLibraryView(model: model, session: session, opener: opener)
             } else if session.pairingAvailable {
                 ProgressView("Connecting")
             } else {
@@ -120,5 +122,8 @@ private struct MacRow: View {
 }
 
 #Preview {
-    MacBrowserView(session: ViewerSession(browsing: false, pairing: nil))
+    MacBrowserView(
+        session: ViewerSession(browsing: false, pairing: nil),
+        opener: DocumentOpener()
+    )
 }

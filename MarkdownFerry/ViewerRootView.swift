@@ -4,13 +4,16 @@ import FerryKit
 /// History and the Mac list. Opening a file, from the plus button or from Open In, lands here.
 struct ViewerRootView: View {
     var session: ViewerSession
+    var opener: DocumentOpener
 
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     @State private var section = ViewerSection.history
     @State private var importing = false
     @State private var importError: LocalMarkdownError?
 
     var body: some View {
+        let pendingFileURL = opener.pendingFileURL
         TabView(selection: $section) {
             Tab("History", systemImage: "clock", value: ViewerSection.history) {
                 HistoryView(model: session.history) {
@@ -18,7 +21,7 @@ struct ViewerRootView: View {
                 }
             }
             Tab("Macs", systemImage: "desktopcomputer", value: ViewerSection.macs) {
-                MacBrowserView(session: session)
+                MacBrowserView(session: session, opener: opener)
             }
         }
         .fileImporter(
@@ -32,8 +35,26 @@ struct ViewerRootView: View {
             onCancellation: {}
         )
         .onOpenURL { url in
-            guard url.isFileURL else { return }
-            openImported(url)
+            opener.receive(fileURL: url)
+        }
+        .onChange(of: pendingFileURL, initial: true) { _, url in
+            guard url != nil else { return }
+            for fileURL in opener.takePendingFileURLs() {
+                openImported(fileURL)
+                opener.finishedOpening(fileURL)
+            }
+        }
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { opener.presented != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        opener.dismiss(in: session)
+                    }
+                }
+            )
+        ) {
+            InAppDocumentCover(session: session, opener: opener)
         }
         .alert(
             "Couldn't Open",
@@ -51,9 +72,55 @@ struct ViewerRootView: View {
     private func openImported(_ url: URL) {
         do {
             let windowID = try session.openFile(at: url)
-            openWindow(value: windowID)
+            open(windowID)
         } catch {
             importError = error
+        }
+    }
+
+    private func open(_ windowID: DocumentWindowID) {
+        opener.openDocument(
+            windowID,
+            in: session,
+            supportsMultipleWindows: supportsMultipleWindows
+        ) { id in
+            openWindow(value: id)
+        }
+    }
+}
+
+/// The document covering this scene. Closing it drops that document's text.
+///
+/// The id is kept while the cover dismisses, so the page stays up through the animation.
+private struct InAppDocumentCover: View {
+    var session: ViewerSession
+    var opener: DocumentOpener
+
+    @State private var windowID: DocumentWindowID?
+
+    init(session: ViewerSession, opener: DocumentOpener) {
+        self.session = session
+        self.opener = opener
+        _windowID = State(initialValue: opener.presented)
+    }
+
+    var body: some View {
+        Group {
+            if let windowID {
+                DocumentWindowView(
+                    session: session,
+                    windowID: windowID,
+                    onDismiss: { opener.dismiss(in: session) }
+                )
+                .id(windowID)
+            } else {
+                ProgressView("Opening")
+            }
+        }
+        .onChange(of: opener.presented) { _, presented in
+            if let presented {
+                windowID = presented
+            }
         }
     }
 }

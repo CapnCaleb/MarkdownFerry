@@ -5,8 +5,10 @@ import FerryKit
 struct MacLibraryView: View {
     var model: MacLibraryModel
     var session: ViewerSession
+    var opener: DocumentOpener
 
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     @Environment(\.scenePhase) private var scenePhase
     @State private var confirmingUnpair = false
 
@@ -81,7 +83,13 @@ struct MacLibraryView: View {
                             fileName: document.displayName,
                             computerName: model.macName
                         )
-                        openWindow(value: windowID)
+                        opener.openDocument(
+                            windowID,
+                            in: session,
+                            supportsMultipleWindows: supportsMultipleWindows
+                        ) { id in
+                            openWindow(value: id)
+                        }
                     } label: {
                         VStack(alignment: .leading, spacing: ViewerLayout.captionSpacing) {
                             Text(document.displayName)
@@ -91,7 +99,9 @@ struct MacLibraryView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .accessibilityHint("Opens in a new window")
+                    .accessibilityHint(
+                        supportsMultipleWindows ? "Opens in a new window" : "Opens this document"
+                    )
                 }
                 .refreshable {
                     await model.refresh()
