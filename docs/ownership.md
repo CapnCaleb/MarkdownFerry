@@ -23,7 +23,8 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry/DocumentWindowView.swift` | One document's chrome, in a window or filling the scene: title, theme, reload, close when it fills the scene, the gone state, the app-switcher cover, and the trailing toolbar priorities. |
 | `MarkdownFerry/ReadingThemePreference.swift` | Device-local last reading theme. UserDefaults stores the identifier only. |
 | `MarkdownFerry/DocumentTextView.swift` | Document body: rendered markdown, the heading list, scroll to top, and jump requests. |
-| `MarkdownFerry/ReadOnlyDocumentText.swift` | Read-only TextKit 2 text view, theme drawing, the top content inset, scroll placement, and the selection menu. Copy stays on this device. Share and drag-out do not. |
+| `MarkdownFerry/ReadOnlyDocumentText.swift` | Read-only TextKit 2 text view, theme drawing, the top content inset, scroll placement, and the selection menu. A code block in a copy is its source. Copy stays on this device. Share and drag-out do not. |
+| `MarkdownFerry/CodeBlockAttachment.swift` | One code block as a non-wrapping, horizontally scrolling text view. Highlight colors are applied when the attachment is created. |
 | `MarkdownFerry/Assets.xcassets` | Viewer asset catalog. |
 
 ## MarkdownFerryServer (macOS menu bar)
@@ -46,6 +47,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | File | Job |
 | --- | --- |
 | `MarkdownFerryTests/ViewerModelTests.swift` | Lifetime tests for the viewer screen models, the in-memory window rules, local files, per-window themes, history, and which scene an open uses. |
+| `MarkdownFerryTests/CodeBlockLayoutTests.swift` | A long code line stays one line, and copying a block includes its source. |
 
 ## FerryKit
 
@@ -72,11 +74,12 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/FerryBrowser.swift` | Browses for Macs and reads their device ids. Cancels the browser when released. |
 | `FerryKit/Sources/FerryKit/VendedFileSource.swift` | Read and watch seam for one vended file. |
 | `FerryKit/Sources/FerryKit/VendedDocumentRegistry.swift` | In-memory vended-document list, fresh reads, and added, changed, and removed events. |
-| `FerryKit/Sources/FerryKit/DocumentTheme.swift` | Reading themes: semantic and fixed colors, Dynamic Type text styles, and the theme identifier. |
+| `FerryKit/Sources/FerryKit/DocumentTheme.swift` | Reading themes: semantic and fixed colors, code token colors, Dynamic Type text styles, and the theme identifier. |
+| `FerryKit/Sources/FerryKit/CodeSyntax.swift` | Fence-language aliases and the one-pass code tokenizer. |
 | `FerryKit/Sources/FerryKit/MarkdownOutline.swift` | Heading anchors and the reading place matched against an outline. |
 | `FerryKit/Sources/FerryKit/ReadingScroll.swift` | Content offset that places a heading, or the top of the document, just below the top inset. |
 | `FerryKit/Sources/FerryKit/MarkdownPresentation.swift` | Per-run style attribute the viewer turns into a system font, color, and optional heading shadow. |
-| `FerryKit/Sources/FerryKit/RenderedMarkdown.swift` | Parses markdown into an attributed string and a heading outline. |
+| `FerryKit/Sources/FerryKit/RenderedMarkdown.swift` | Parses markdown into an attributed string, one character per code block, and a heading outline. |
 | `FerryKit/Sources/FerryKit/SecurityScopedFileSource.swift` | macOS bookmark, fresh read, and file-system watch for one vended file. |
 | `FerryKit/Sources/FerryKit/LocalMarkdownFile.swift` | One-shot read of a markdown file into memory. No bookmark. An inbox copy is deleted. |
 | `FerryKit/Sources/FerryKit/OpenHistory.swift` | Opened names: one row per computer and file name, newest first, and filtering. |
@@ -95,9 +98,10 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Tests/FerryKitTests/VendedDocumentTests.swift` | Fresh reads, change notices, bookmark watches, and a watched file that is released. |
 | `FerryKit/Tests/FerryKitTests/DocumentServerTests.swift` | List, fetch, notices, hello names, a connection that stays open after pairing, and a server released while it is serving. |
 | `FerryKit/Tests/FerryKitTests/DocumentClientTests.swift` | Viewer list, fetch, notices, a trusted reconnect, and a client released while it is reading. |
-| `FerryKit/Tests/FerryKitTests/MarkdownRenderingTests.swift` | Parsed markdown, the heading outline, and reading-place matching. |
+| `FerryKit/Tests/FerryKitTests/MarkdownRenderingTests.swift` | Parsed markdown, the heading outline, code blocks, and reading-place matching. |
+| `FerryKit/Tests/FerryKitTests/CodeSyntaxTests.swift` | Token kinds for each language, fence aliases, and the plain fallback. |
 | `FerryKit/Tests/FerryKitTests/ReadingScrollTests.swift` | Scroll offset for a heading and for the top, including the top and bottom clamps. |
-| `FerryKit/Tests/FerryKitTests/ThemeContrastTests.swift` | Contrast of each reading theme, and that fixed themes do not follow appearance. |
+| `FerryKit/Tests/FerryKitTests/ThemeContrastTests.swift` | Contrast of each reading theme, including code tokens, and that fixed themes do not follow appearance. |
 | `FerryKit/Tests/FerryKitTests/LocalMarkdownFileTests.swift` | In-memory reads, rejected files, and inbox copies that are deleted. |
 | `FerryKit/Tests/FerryKitTests/OpenHistoryTests.swift` | History order, dedupe, filtering, delete, and the file round trip. |
 | `FerryKit/Tests/FerryKitTests/LifetimeTests.swift` | Lifetime tests for the browser, the advertiser, a started connection, and pairing. |
@@ -133,6 +137,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0011-iphone-in-app-documents.md` | iPhone documents open in the scene. iPad documents stay in their own windows. |
 | `docs/decisions/0012-reader-fixes.md` | Top inset, first-open theme, heading scroll, toolbar priority, and scroll to top. |
 | `docs/decisions/0013-theme-captured-at-open.md` | A document copies the saved theme once, when it opens. |
+| `docs/decisions/0014-code-blocks.md` | Syntax highlighting, token colors, and non-wrapping horizontally scrolling code blocks. |
 | `scripts/release-mac.sh` | Archives, notarizes, staples, and zips the Mac app. Team ID and notary profile come from the environment. |
 | `README.md` | What the apps are, privacy, how to build and pair, the license, and the release checklist. |
 | `LICENSE` | MIT license. Copyright holder Caleb. |

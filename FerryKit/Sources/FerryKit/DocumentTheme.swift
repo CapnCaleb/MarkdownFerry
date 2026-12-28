@@ -140,6 +140,8 @@ public struct DocumentTheme: Hashable, Sendable {
     public var headingStyles: DocumentHeadingStyles
     /// Drawn on headings only. Nil when the theme has no shadow.
     public var headingGlow: DocumentTextGlow?
+    /// Token colors for fenced code. Plain text uses ``codeText`` unless a theme names its own.
+    public var codeSyntax: CodeSyntaxPalette
 
     public init(
         text: DocumentPaletteColor,
@@ -156,7 +158,8 @@ public struct DocumentTheme: Hashable, Sendable {
         bodyStyle: DocumentTextStyle,
         codeStyle: DocumentTextStyle,
         headingStyles: DocumentHeadingStyles,
-        headingGlow: DocumentTextGlow? = nil
+        headingGlow: DocumentTextGlow? = nil,
+        codeSyntax: CodeSyntaxPalette? = nil
     ) {
         self.text = text
         self.secondaryText = secondaryText
@@ -173,6 +176,7 @@ public struct DocumentTheme: Hashable, Sendable {
         self.codeStyle = codeStyle
         self.headingStyles = headingStyles
         self.headingGlow = headingGlow
+        self.codeSyntax = codeSyntax ?? .monochrome(codeText)
     }
 
     /// System label, background, and link colors, so light and dark mode come from the device.
@@ -190,7 +194,8 @@ public struct DocumentTheme: Hashable, Sendable {
         selection: .tint,
         bodyStyle: .body,
         codeStyle: .body,
-        headingStyles: .standard
+        headingStyles: .standard,
+        codeSyntax: AutomaticSyntax.palette
     )
 
     /// Warm off-white page and soft near-black ink.
@@ -205,7 +210,8 @@ public struct DocumentTheme: Hashable, Sendable {
         quoteBar: PaperColor.quoteBar,
         tableRule: PaperColor.rule,
         separator: PaperColor.rule,
-        selection: PaperColor.link
+        selection: PaperColor.link,
+        codeSyntax: PaperSyntax.palette
     )
 
     /// Brown ink on a sepia page.
@@ -220,7 +226,8 @@ public struct DocumentTheme: Hashable, Sendable {
         quoteBar: SepiaColor.quoteBar,
         tableRule: SepiaColor.rule,
         separator: SepiaColor.rule,
-        selection: SepiaColor.link
+        selection: SepiaColor.link,
+        codeSyntax: SepiaSyntax.palette
     )
 
     /// Soft light text on deep charcoal.
@@ -235,7 +242,8 @@ public struct DocumentTheme: Hashable, Sendable {
         quoteBar: NightColor.quoteBar,
         tableRule: NightColor.rule,
         separator: NightColor.rule,
-        selection: NightColor.link
+        selection: NightColor.link,
+        codeSyntax: NightSyntax.palette
     )
 
     /// Cool light text on a near-black blue page, cyan headings, and orange code.
@@ -251,7 +259,8 @@ public struct DocumentTheme: Hashable, Sendable {
         tableRule: GridglowColor.rule,
         separator: GridglowColor.rule,
         selection: GridglowColor.link,
-        headingGlow: DocumentTextGlow(color: GridglowColor.heading, radius: ThemeGlow.radius)
+        headingGlow: DocumentTextGlow(color: GridglowColor.heading, radius: ThemeGlow.radius),
+        codeSyntax: GridglowSyntax.palette
     )
 
     private static func reading(
@@ -266,7 +275,8 @@ public struct DocumentTheme: Hashable, Sendable {
         tableRule: DocumentPaletteColor,
         separator: DocumentPaletteColor,
         selection: DocumentPaletteColor,
-        headingGlow: DocumentTextGlow? = nil
+        headingGlow: DocumentTextGlow? = nil,
+        codeSyntax: CodeSyntaxPalette
     ) -> DocumentTheme {
         DocumentTheme(
             text: text,
@@ -283,7 +293,8 @@ public struct DocumentTheme: Hashable, Sendable {
             bodyStyle: .body,
             codeStyle: .body,
             headingStyles: .standard,
-            headingGlow: headingGlow
+            headingGlow: headingGlow,
+            codeSyntax: codeSyntax
         )
     }
 }
@@ -394,4 +405,124 @@ private enum GridglowColor {
     static let code = DocumentPaletteColor.fixed(hex: 0xFFA652)
     static let codeBackground = DocumentPaletteColor.fixed(hex: 0x121C34)
     static let rule = DocumentPaletteColor.fixed(hex: 0x3A8092)
+}
+
+private func syntax(
+    plain: DocumentPaletteColor,
+    keyword: UInt32,
+    type: UInt32,
+    string: UInt32,
+    number: UInt32,
+    comment: UInt32,
+    attribute: UInt32,
+    punctuation: UInt32,
+    diffAdded: UInt32,
+    diffRemoved: UInt32,
+    diffHunk: UInt32,
+    diffFile: UInt32
+) -> CodeSyntaxPalette {
+    CodeSyntaxPalette(
+        plain: plain,
+        keyword: .fixed(hex: keyword),
+        type: .fixed(hex: type),
+        string: .fixed(hex: string),
+        number: .fixed(hex: number),
+        comment: .fixed(hex: comment),
+        attribute: .fixed(hex: attribute),
+        punctuation: .fixed(hex: punctuation),
+        diffAdded: .fixed(hex: diffAdded),
+        diffRemoved: .fixed(hex: diffRemoved),
+        diffHunk: .fixed(hex: diffHunk),
+        diffFile: .fixed(hex: diffFile)
+    )
+}
+
+private func adaptive(light: UInt32, dark: UInt32) -> DocumentPaletteColor {
+    .rgba(light: DocumentRGBA(hex: light), dark: DocumentRGBA(hex: dark))
+}
+
+/// Light and dark pairs. The code background is the system secondary background, so the pairs follow appearance.
+private enum AutomaticSyntax {
+    static let palette = CodeSyntaxPalette(
+        plain: .label,
+        keyword: adaptive(light: 0x5B21B6, dark: 0xD8B4FE),
+        type: adaptive(light: 0x1D4E89, dark: 0x7DD3FC),
+        string: adaptive(light: 0x0F6B3A, dark: 0x86EFAC),
+        number: adaptive(light: 0x9A3412, dark: 0xFDBA74),
+        comment: adaptive(light: 0x4B4B55, dark: 0xC4C4CC),
+        attribute: adaptive(light: 0x9D174D, dark: 0xF9A8D4),
+        punctuation: adaptive(light: 0x3A3A3C, dark: 0xE4E4E7),
+        diffAdded: adaptive(light: 0x166534, dark: 0x4ADE80),
+        diffRemoved: adaptive(light: 0xB91C1C, dark: 0xFCA5A5),
+        diffHunk: adaptive(light: 0x1E3A8A, dark: 0x93C5FD),
+        diffFile: adaptive(light: 0x9A3412, dark: 0xFDBA74)
+    )
+}
+
+private enum PaperSyntax {
+    static let palette = syntax(
+        plain: PaperColor.ink,
+        keyword: 0x0B3F86,
+        type: 0x7A3E12,
+        string: 0x0E5C38,
+        number: 0x8E1E2A,
+        comment: 0x5C534A,
+        attribute: 0x6A2E78,
+        punctuation: 0x3E362E,
+        diffAdded: 0x0E5C38,
+        diffRemoved: 0x8E1E2A,
+        diffHunk: 0x0B3F86,
+        diffFile: 0x7A3E12
+    )
+}
+
+private enum SepiaSyntax {
+    static let palette = syntax(
+        plain: SepiaColor.ink,
+        keyword: 0x6B2A0E,
+        type: 0x1E4A62,
+        string: 0x1A5230,
+        number: 0x8A2430,
+        comment: 0x5E4A38,
+        attribute: 0x6A3068,
+        punctuation: 0x4A3828,
+        diffAdded: 0x1A5230,
+        diffRemoved: 0x8A2430,
+        diffHunk: 0x1E4A62,
+        diffFile: 0x6B2A0E
+    )
+}
+
+private enum NightSyntax {
+    static let palette = syntax(
+        plain: NightColor.ink,
+        keyword: 0xD7B4F8,
+        type: 0x8FD4F0,
+        string: 0x9DDBA4,
+        number: 0xF0B090,
+        comment: 0xA8A49C,
+        attribute: 0xF0B0D8,
+        punctuation: 0xC8C4BC,
+        diffAdded: 0x8FDBA0,
+        diffRemoved: 0xF0A0A0,
+        diffHunk: 0x9EC8E0,
+        diffFile: 0xE0C48A
+    )
+}
+
+private enum GridglowSyntax {
+    static let palette = syntax(
+        plain: GridglowColor.code,
+        keyword: 0x5AF0FF,
+        type: 0x8EB6FF,
+        string: 0xB6FF7A,
+        number: 0xFF7AD9,
+        comment: 0x9BB8C8,
+        attribute: 0xFFE08A,
+        punctuation: 0xD2E0E6,
+        diffAdded: 0x5CFF9A,
+        diffRemoved: 0xFF6B8A,
+        diffHunk: 0x5AF0FF,
+        diffFile: 0xFFE08A
+    )
 }

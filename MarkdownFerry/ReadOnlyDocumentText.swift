@@ -148,7 +148,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
                 outline: rendered.outline
             )
             coordinator.suppress = true
-            textView.attributedText = DocumentTextDrawing.attributedString(from: rendered)
+            textView.attributedText = DocumentTextDrawing.attributedString(from: rendered, theme: theme)
             textView.backgroundColor = DocumentTextDrawing.uiColor(theme.background)
             textView.linkTextAttributes = [
                 .foregroundColor: DocumentTextDrawing.uiColor(theme.link),
@@ -476,13 +476,9 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
         }
 
         private func selectedText(in textView: UITextView, ranges: [NSValue]) -> String {
-            let storage = (textView.text ?? "") as NSString
+            guard let attributed = textView.attributedText else { return "" }
             return ranges.map { value in
-                let range = value.rangeValue
-                guard range.location != NSNotFound, range.location >= 0, NSMaxRange(range) <= storage.length else {
-                    return ""
-                }
-                return storage.substring(with: range)
+                DocumentTextDrawing.copyingText(from: attributed, range: value.rangeValue)
             }.joined()
         }
     }
@@ -514,9 +510,11 @@ final class FerryTextView: UITextView {
     var onLayout: (() -> Void)?
     private var deliveringLayout = false
 
-    /// Copy stays on this device. The general pasteboard is the normal copy; it is not handed off.
+    /// Copy stays on this device. A code block in the selection is copied as its source.
     override func copy(_ sender: Any?) {
-        guard let range = selectedTextRange, let selected = text(in: range), !selected.isEmpty else { return }
+        guard let attributed = attributedText else { return }
+        let selected = DocumentTextDrawing.copyingText(from: attributed, range: selectedRange)
+        guard !selected.isEmpty else { return }
         UIPasteboard.general.setObjects([selected], localOnly: true, expirationDate: nil)
     }
 
@@ -526,6 +524,24 @@ final class FerryTextView: UITextView {
         deliveringLayout = true
         onLayout?()
         deliveringLayout = false
+    }
+
+    /// A drag on a code block scrolls the document. Selection of that block belongs to the block.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer !== panGestureRecognizer, touchHitsCodeBlock(gestureRecognizer) {
+            return false
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
+    private func touchHitsCodeBlock(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        let hit = hitTest(gestureRecognizer.location(in: self), with: nil)
+        var view = hit
+        while let current = view, current !== self {
+            if current is CodeBlockContainerView { return true }
+            view = current.superview
+        }
+        return false
     }
 }
 
@@ -576,7 +592,23 @@ enum DocumentTextDrawing {
         }
     }
 
-    static func attributedString(from rendered: RenderedMarkdown) -> NSAttributedString {
+    /// Plain text for a copy. A code-block attachment contributes its source, not the placeholder character.
+    static func copyingText(from attributed: NSAttributedString, range: NSRange) -> String {
+        guard range.location != NSNotFound, range.location >= 0, range.length > 0, NSMaxRange(range) <= attributed.length else {
+            return ""
+        }
+        let result = NSMutableString()
+        attributed.enumerateAttributes(in: range, options: []) { attributes, subrange, _ in
+            if let code = attributes[.attachment] as? CodeBlockAttachment {
+                result.append(code.source)
+            } else {
+                result.append(attributed.attributedSubstring(from: subrange).string)
+            }
+        }
+        return result as String
+    }
+
+    static func attributedString(from rendered: RenderedMarkdown, theme: DocumentTheme) -> NSAttributedString {
         let result = NSMutableAttributedString()
         var styles: [ParagraphKey: NSParagraphStyle] = [:]
         for run in rendered.content.runs {
@@ -590,6 +622,22 @@ enum DocumentTextDrawing {
             )
             let style = styles[key] ?? paragraphStyle(key)
             styles[key] = style
+            if let block = run[RenderedCodeBlockAttribute.self] {
+                let attachment = CodeBlockAttachment(block: block, theme: theme, role: presentation?.role ?? theme.codeStyle)
+                let piece = NSMutableAttributedString(attachment: attachment)
+                let blockStyle = (style.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+                blockStyle.lineBreakMode = .byClipping
+                piece.addAttributes(
+                    [
+                        .font: font(presentation),
+                        .foregroundColor: uiColor(presentation?.color ?? theme.codeText),
+                        .paragraphStyle: blockStyle,
+                    ],
+                    range: NSRange(location: 0, length: piece.length)
+                )
+                result.append(piece)
+                continue
+            }
             var attributes: [NSAttributedString.Key: Any] = [
                 .font: font(presentation),
                 .foregroundColor: uiColor(presentation?.color ?? .label),
@@ -616,12 +664,17 @@ enum DocumentTextDrawing {
         return result
     }
 
+    static func monospacedFont(role: DocumentTextStyle) -> UIFont {
+        let font = UIFont.preferredFont(forTextStyle: role.uiTextStyle)
+        guard let monospaced = font.fontDescriptor.withDesign(.monospaced) else { return font }
+        return UIFont(descriptor: monospaced, size: font.pointSize)
+    }
+
     private static func font(_ presentation: MarkdownPresentation?) -> UIFont {
-        let style = (presentation?.role ?? .body).uiTextStyle
-        var font = UIFont.preferredFont(forTextStyle: style)
-        if presentation?.monospaced == true, let monospaced = font.fontDescriptor.withDesign(.monospaced) {
-            font = UIFont(descriptor: monospaced, size: font.pointSize)
-        }
+        let role = presentation?.role ?? .body
+        var font = presentation?.monospaced == true
+            ? monospacedFont(role: role)
+            : UIFont.preferredFont(forTextStyle: role.uiTextStyle)
         var traits = font.fontDescriptor.symbolicTraits
         if presentation?.strong == true {
             traits.insert(.traitBold)

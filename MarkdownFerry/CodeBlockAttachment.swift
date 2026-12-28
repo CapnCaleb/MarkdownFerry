@@ -1,0 +1,360 @@
+import UIKit
+import FerryKit
+
+/// One fenced or indented code block, drawn by a view the text view hosts.
+///
+/// The attachment file is a single placeholder byte. The source stays on this object, in memory.
+final class CodeBlockAttachment: NSTextAttachment {
+    /// TextKit drops an undeclared identifier, and then it will not host the view.
+    /// `public.data` is a system type. The contents are still one placeholder byte, not the source.
+    static let fileType = "public.data"
+
+    let source: String
+    let caption: String?
+    let codeFont: UIFont
+    let captionFont: UIFont
+    let lineCount: Int
+    let longestLineWidth: CGFloat
+    let blockHeight: CGFloat
+    /// Highlighted once, when the attachment is created. Scrolling does not tokenize again.
+    let laidOutText: NSAttributedString
+    fileprivate let codeBackground: UIColor
+    fileprivate let captionColor: UIColor
+
+    private static let registerViewProvider: Void = {
+        NSTextAttachment.registerViewProviderClass(CodeBlockViewProvider.self, forFileType: fileType)
+    }()
+
+    init(block: RenderedCodeBlock, theme: DocumentTheme, role: DocumentTextStyle) {
+        _ = Self.registerViewProvider
+        source = block.source
+        let caption = block.caption.flatMap { $0.isEmpty ? nil : $0 }
+        self.caption = caption
+        let codeFont = DocumentTextDrawing.monospacedFont(role: role)
+        let captionFont = UIFont.preferredFont(forTextStyle: .caption1)
+        self.codeFont = codeFont
+        self.captionFont = captionFont
+        lineCount = Self.lineCount(in: block.source)
+        longestLineWidth = Self.widestLine(in: block.source, font: codeFont)
+        blockHeight = Self.height(
+            lineCount: lineCount,
+            codeFont: codeFont,
+            captionFont: captionFont,
+            showsCaption: caption != nil
+        )
+        laidOutText = Self.highlighted(block, theme: theme, font: codeFont)
+        codeBackground = DocumentTextDrawing.uiColor(theme.codeBackground)
+        captionColor = DocumentTextDrawing.uiColor(theme.codeSyntax.color(for: .comment))
+        super.init(data: nil, ofType: nil)
+        allowsTextAttachmentView = true
+        lineLayoutPadding = 0
+        // Set after init. The designated initializer can leave these empty, and the
+        // view provider is used only when both the file type and the contents are set.
+        // The byte is a placeholder, not the document.
+        contents = Data([0])
+        fileType = Self.fileType
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override func viewProvider(
+        for parentView: UIView?,
+        location: any NSTextLocation,
+        textContainer: NSTextContainer?
+    ) -> NSTextAttachmentViewProvider? {
+        let provider = CodeBlockViewProvider(
+            textAttachment: self,
+            parentView: parentView,
+            textLayoutManager: textContainer?.textLayoutManager,
+            location: location
+        )
+        provider.tracksTextAttachmentViewBounds = false
+        return provider
+    }
+
+    override func attachmentBounds(
+        for attributes: [NSAttributedString.Key: Any],
+        location: any NSTextLocation,
+        textContainer: NSTextContainer?,
+        proposedLineFragment: CGRect,
+        position: CGPoint
+    ) -> CGRect {
+        layoutBounds(proposedWidth: proposedLineFragment.width)
+    }
+
+    override func attachmentBounds(
+        for textContainer: NSTextContainer?,
+        proposedLineFragment lineFrag: CGRect,
+        glyphPosition position: CGPoint,
+        characterIndex charIndex: Int
+    ) -> CGRect {
+        layoutBounds(proposedWidth: lineFrag.width)
+    }
+
+    override func image(
+        for bounds: CGRect,
+        attributes: [NSAttributedString.Key: Any],
+        location: any NSTextLocation,
+        textContainer: NSTextContainer?
+    ) -> UIImage? {
+        nil
+    }
+
+    override func image(
+        forBounds imageBounds: CGRect,
+        textContainer: NSTextContainer?,
+        characterIndex charIndex: Int
+    ) -> UIImage? {
+        nil
+    }
+
+    /// Width is the line the document offered. The origin sits on the font baseline.
+    func layoutBounds(proposedWidth: CGFloat) -> CGRect {
+        let width = proposedWidth > 0 ? proposedWidth : 1
+        return CGRect(x: 0, y: codeFont.descender, width: width, height: blockHeight)
+    }
+
+    fileprivate func makeView() -> CodeBlockContainerView {
+        CodeBlockContainerView(attachment: self)
+    }
+
+    private static func lineCount(in source: String) -> Int {
+        if source.isEmpty { return 1 }
+        var count = 1
+        for unit in source.utf16 where unit == 0x0A {
+            count += 1
+        }
+        return count
+    }
+
+    private static func widestLine(in source: String, font: UIFont) -> CGFloat {
+        let text = source as NSString
+        let attributes: [NSAttributedString.Key: Any] = [.font: font]
+        var widest: CGFloat = 0
+        var location = 0
+        while location <= text.length {
+            let rest = NSRange(location: location, length: text.length - location)
+            let newline = text.range(of: "\n", options: [], range: rest)
+            let end = newline.location == NSNotFound ? text.length : newline.location
+            let line = NSRange(location: location, length: end - location)
+            let width = ceil(text.substring(with: line).size(withAttributes: attributes).width)
+            widest = max(widest, width)
+            if newline.location == NSNotFound { break }
+            location = newline.location + newline.length
+        }
+        return widest
+    }
+
+    private static func height(
+        lineCount: Int,
+        codeFont: UIFont,
+        captionFont: UIFont,
+        showsCaption: Bool
+    ) -> CGFloat {
+        var height = ViewerLayout.codeBlockInset * 2
+        height += codeFont.lineHeight * CGFloat(max(lineCount, 1))
+        if showsCaption {
+            height += captionFont.lineHeight + ViewerLayout.captionSpacing
+        }
+        return ceil(height)
+    }
+
+    private static func highlighted(_ block: RenderedCodeBlock, theme: DocumentTheme, font: UIFont) -> NSAttributedString {
+        let text = block.source as NSString
+        let result = NSMutableAttributedString(string: block.source)
+        let full = NSRange(location: 0, length: text.length)
+        guard full.length > 0 else { return result }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byClipping
+        let plain = DocumentTextDrawing.uiColor(theme.codeSyntax.color(for: .plain))
+        result.addAttributes(
+            [
+                .font: font,
+                .foregroundColor: plain,
+                .paragraphStyle: paragraph,
+            ],
+            range: full
+        )
+        for token in block.tokens where token.utf16Length > 0 {
+            let range = NSRange(location: token.utf16Location, length: token.utf16Length)
+            guard range.location >= 0, NSMaxRange(range) <= text.length else { continue }
+            result.addAttribute(
+                .foregroundColor,
+                value: DocumentTextDrawing.uiColor(theme.codeSyntax.color(for: token.kind)),
+                range: range
+            )
+        }
+        return result
+    }
+}
+
+final class CodeBlockViewProvider: NSTextAttachmentViewProvider {
+    override func loadView() {
+        tracksTextAttachmentViewBounds = false
+        guard let code = textAttachment as? CodeBlockAttachment else {
+            view = UIView()
+            return
+        }
+        view = code.makeView()
+    }
+}
+
+/// Caption plus a horizontal scroller. The code text view itself does not scroll, so a vertical drag can reach the document.
+final class CodeBlockContainerView: UIView, UITextViewDelegate, UITextDragDelegate {
+    let scrollView: CodeBlockScrollView
+    let textView: CodeBlockTextView
+    private let captionLabel: UILabel?
+
+    init(attachment: CodeBlockAttachment) {
+        let scrollView = CodeBlockScrollView()
+        let textView = CodeBlockTextView(text: attachment.laidOutText, longestLineWidth: attachment.longestLineWidth)
+        self.scrollView = scrollView
+        self.textView = textView
+        if let caption = attachment.caption {
+            let label = UILabel()
+            label.text = caption
+            label.font = attachment.captionFont
+            label.textColor = attachment.captionColor
+            label.numberOfLines = 1
+            label.lineBreakMode = .byTruncatingTail
+            label.backgroundColor = .clear
+            captionLabel = label
+        } else {
+            captionLabel = nil
+        }
+        super.init(frame: .zero)
+        backgroundColor = attachment.codeBackground
+        clipsToBounds = true
+        if let captionLabel {
+            addSubview(captionLabel)
+        }
+        scrollView.addSubview(textView)
+        addSubview(scrollView)
+        textView.delegate = self
+        textView.textDragDelegate = self
+        textView.textDragInteraction?.isEnabled = false
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let inset = ViewerLayout.codeBlockInset
+        var cursorY = inset
+        let innerWidth = max(bounds.width - inset * 2, 0)
+        if let captionLabel {
+            let captionHeight = captionLabel.font.lineHeight
+            captionLabel.frame = CGRect(x: inset, y: cursorY, width: innerWidth, height: captionHeight)
+            cursorY += captionHeight + ViewerLayout.captionSpacing
+        }
+        let textHeight = max(bounds.height - cursorY - inset, 0)
+        scrollView.frame = CGRect(x: inset, y: cursorY, width: innerWidth, height: textHeight)
+        let contentWidth = max(ceil(textView.longestLineWidth), innerWidth)
+        textView.frame = CGRect(x: 0, y: 0, width: contentWidth, height: textHeight)
+        scrollView.contentSize = CGSize(width: contentWidth, height: textHeight)
+    }
+
+    func textView(
+        _ textView: UITextView,
+        editMenuForTextInRanges ranges: [NSValue],
+        suggestedActions: [UIMenuElement]
+    ) -> UIMenu? {
+        guard ranges.contains(where: { $0.rangeValue.length > 0 }) else { return nil }
+        return UIMenu(children: suggestedActions.compactMap { SelectionMenu.withoutExport($0) })
+    }
+
+    func textDraggableView(
+        _ textDraggableView: UIView & UITextDraggable,
+        itemsForDrag dragRequest: UITextDragRequest
+    ) -> [UIDragItem] {
+        []
+    }
+}
+
+/// Scrolls sideways only. A vertical drag does not begin, so the document keeps it.
+final class CodeBlockScrollView: UIScrollView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        alwaysBounceHorizontal = false
+        alwaysBounceVertical = false
+        showsHorizontalScrollIndicator = true
+        showsVerticalScrollIndicator = false
+        isDirectionalLockEnabled = true
+        contentInsetAdjustmentBehavior = .never
+        clipsToBounds = true
+        backgroundColor = .clear
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override var contentOffset: CGPoint {
+        get { super.contentOffset }
+        set { super.contentOffset = CGPoint(x: newValue.x, y: 0) }
+    }
+
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard gestureRecognizer === panGestureRecognizer else {
+            return super.gestureRecognizerShouldBegin(gestureRecognizer)
+        }
+        guard contentSize.width > bounds.width + 1 else { return false }
+        let velocity = panGestureRecognizer.velocity(in: self)
+        guard abs(velocity.x) > abs(velocity.y) else { return false }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+}
+
+/// Non-scrolling code text. Copy stays on this device. The block does not offer the document's extra selection actions.
+final class CodeBlockTextView: UITextView {
+    let longestLineWidth: CGFloat
+
+    init(text: NSAttributedString, longestLineWidth: CGFloat) {
+        self.longestLineWidth = longestLineWidth
+        super.init(frame: .zero, textContainer: nil)
+        attributedText = text
+        isEditable = false
+        isSelectable = true
+        isScrollEnabled = false
+        backgroundColor = .clear
+        textContainerInset = .zero
+        textContainer.lineFragmentPadding = 0
+        textContainer.widthTracksTextView = false
+        textContainer.lineBreakMode = .byClipping
+        textContainer.size = CGSize(width: max(longestLineWidth, 1), height: CGFloat.greatestFiniteMagnitude)
+        adjustsFontForContentSizeCategory = false
+        dataDetectorTypes = []
+        spellCheckingType = .no
+        autocorrectionType = .no
+        autocapitalizationType = .none
+        contentInsetAdjustmentBehavior = .never
+        showsVerticalScrollIndicator = false
+        showsHorizontalScrollIndicator = false
+        alwaysBounceVertical = false
+        alwaysBounceHorizontal = false
+        bounces = false
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override func layoutSubviews() {
+        textContainer.widthTracksTextView = false
+        textContainer.lineBreakMode = .byClipping
+        let width = max(bounds.width, longestLineWidth, 1)
+        textContainer.size = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+        super.layoutSubviews()
+    }
+
+    override func copy(_ sender: Any?) {
+        guard let text = text as NSString? else { return }
+        let range = selectedRange
+        guard range.length > 0, NSMaxRange(range) <= text.length else { return }
+        UIPasteboard.general.setObjects([text.substring(with: range)], localOnly: true, expirationDate: nil)
+    }
+}

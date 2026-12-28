@@ -68,18 +68,39 @@ import Testing
     #expect(presentation(in: rendered, containing: "Quoted")?.quoteDepth == 1)
 }
 
-@Test func fencedCodeWrapsAndDropsTheFence() {
+@Test func fencedCodeIsHighlightedAndDropsTheFence() throws {
     let rendered = RenderedMarkdown(markdown: """
     ```swift
     let value = 1
     ```
     """)
-    #expect(rendered.plainText == "let value = 1")
+    #expect(rendered.plainText == "\u{FFFC}")
     #expect(!rendered.plainText.contains("swift"))
-    let code = presentation(in: rendered, containing: "let value")
+    let block = try #require(codeBlock(in: rendered))
+    #expect(block.source == "let value = 1")
+    #expect(block.language == .swift)
+    #expect(block.caption == "Swift")
+    #expect(block.tokens.contains { $0.kind == .keyword })
+    let code = codePresentation(in: rendered)
     #expect(code?.monospaced == true)
-    #expect(code?.wrapsCharacters == true)
+    #expect(code?.wrapsCharacters == false)
     #expect(code?.background == DocumentTheme.standard.codeBackground)
+}
+
+@Test func aHeadingAfterACodeBlockCountsTheBlockAsOneCharacter() {
+    let rendered = RenderedMarkdown(markdown: """
+    # One
+
+    ```swift
+    let value = 1
+    ```
+
+    # Two
+    """)
+    #expect(rendered.outline.map(\.title) == ["One", "Two"])
+    #expect(rendered.outline[0].utf16Location == 0)
+    #expect(rendered.outline[1].utf16Location == 8)
+    #expect(rendered.plainText == "One\n\n\u{FFFC}\n\nTwo")
 }
 
 @Test func nestedListIndentsByDepth() {
@@ -205,10 +226,12 @@ import Testing
     #expect(inline?.color == codeText)
     #expect(inline?.background == .secondarySystemBackground)
     #expect(inline?.wrapsCharacters == false)
-    let block = presentation(in: rendered, containing: "block")
+    let block = codePresentation(in: rendered)
     #expect(block?.color == codeText)
     #expect(block?.background == theme.codeBackground)
-    #expect(block?.wrapsCharacters == true)
+    #expect(block?.wrapsCharacters == false)
+    #expect(codeBlock(in: rendered)?.source == "block")
+    #expect(codeBlock(in: rendered)?.language == nil)
     #expect(presentation(in: rendered, containing: "│")?.color == quote)
     #expect(presentation(in: rendered, containing: "│")?.glow == nil)
     #expect(presentation(in: rendered, containing: " | ")?.color == rule)
@@ -255,6 +278,24 @@ private func presentation(in rendered: RenderedMarkdown, containing word: String
     for run in rendered.content.runs {
         let text = String(rendered.content[run.range].characters)
         if text.contains(word) {
+            return run[MarkdownPresentationAttribute.self]
+        }
+    }
+    return nil
+}
+
+private func codeBlock(in rendered: RenderedMarkdown) -> RenderedCodeBlock? {
+    for run in rendered.content.runs {
+        if let block = run[RenderedCodeBlockAttribute.self] {
+            return block
+        }
+    }
+    return nil
+}
+
+private func codePresentation(in rendered: RenderedMarkdown) -> MarkdownPresentation? {
+    for run in rendered.content.runs {
+        if run[RenderedCodeBlockAttribute.self] != nil {
             return run[MarkdownPresentationAttribute.self]
         }
     }

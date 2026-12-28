@@ -70,6 +70,34 @@ import Testing
     }
 }
 
+@Test func syntaxColorsContrastWithTheCodeBackgroundAndAutomaticAdapts() throws {
+    for theme in ReadingTheme.allCases {
+        for dark in [false, true] {
+            let document = theme.documentTheme
+            let appearance = dark ? "dark" : "light"
+            for kind in CodeTokenKind.allCases {
+                let ratio = contrast(document.codeSyntax.color(for: kind), on: document.codeBackground, dark: dark)
+                #expect(ratio >= ContrastFloor.text, "\(theme.title) \(appearance) \(kind) \(ratio)")
+            }
+        }
+    }
+
+    for kind in CodeTokenKind.allCases {
+        let color = ReadingTheme.automatic.documentTheme.codeSyntax.color(for: kind)
+        let light = try #require(semanticColor(color, dark: false))
+        let dark = try #require(semanticColor(color, dark: true))
+        let adapts = light.red != dark.red || light.green != dark.green || light.blue != dark.blue
+        #expect(adapts, "automatic \(kind)")
+    }
+
+    for theme in [ReadingTheme.paper, .sepia, .night, .gridglow] {
+        for kind in CodeTokenKind.allCases {
+            let pair = try #require(fixedChannels(theme.documentTheme.codeSyntax.color(for: kind)))
+            #expect(pair.light == pair.dark, "\(theme.title) \(kind)")
+        }
+    }
+}
+
 /// WCAG 2 contrast floors. Body text aims for AA. The automatic theme's link is the system link color.
 private enum ContrastFloor {
     static let text = 4.5

@@ -31,6 +31,9 @@ private enum MarkdownMarkers {
     static let rule = "⸻"
     static let tableSeparator = " | "
     static let emptyHeading = "Heading"
+    /// Stands in for a code block. The text view replaces it with a scrolling attachment.
+    /// One UTF-16 unit, so heading offsets stay aligned with the text storage.
+    static let codeBlock = "\u{FFFC}"
 }
 
 private struct MarkdownContext {
@@ -150,7 +153,7 @@ private struct MarkdownBuilder {
             if text.hasSuffix("\n") {
                 text.removeLast()
             }
-            append(text, context: context.code(wrapping: true))
+            appendCodeBlock(text, fence: code.language, context: context)
         } else if let quote = markup as? BlockQuote {
             var nested = context
             nested.quoteDepth += 1
@@ -336,6 +339,25 @@ private struct MarkdownBuilder {
         } else if let plain = markup as? any PlainTextConvertibleMarkup {
             append(plain.plainText, context: context)
         }
+    }
+
+    private mutating func appendCodeBlock(_ source: String, fence: String?, context: MarkdownContext) {
+        let highlight = CodeHighlighter.highlight(source, languageTag: fence)
+        let block = RenderedCodeBlock(
+            source: source,
+            language: highlight.language,
+            caption: CodeLanguage.caption(from: fence),
+            tokens: highlight.tokens
+        )
+        let code = context.code(wrapping: false)
+        writeLineStart(context)
+        var piece = AttributedString(MarkdownMarkers.codeBlock)
+        piece[MarkdownPresentationAttribute.self] = code.presentation
+        piece[RenderedCodeBlockAttribute.self] = block
+        content.append(piece)
+        utf16 += 1
+        atLineStart = false
+        lastPresentation = context.blockContinuation().presentation
     }
 
     private mutating func append(_ string: String, context: MarkdownContext) {

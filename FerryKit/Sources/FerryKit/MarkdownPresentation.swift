@@ -9,7 +9,7 @@ public struct MarkdownPresentation: Hashable, Sendable {
     public var strong: Bool
     public var strikethrough: Bool
     public var monospaced: Bool
-    /// Character wrapping, for a fenced code block. Other runs wrap on words.
+    /// Character wrapping for a document run. A code block scrolls horizontally in its own view.
     public var wrapsCharacters: Bool
     public var quoteDepth: Int
     public var listDepth: Int
