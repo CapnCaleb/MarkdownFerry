@@ -355,6 +355,9 @@ private enum FerryTLS {
         sec_protocol_options_append_tls_ciphersuite(security, suite)
         // The pre-shared key is the authentication. There is no certificate.
         sec_protocol_options_set_peer_authentication_required(security, false)
+        // A resumed session skips the key. Without this, a device that was unpaired could come back on an old one.
+        sec_protocol_options_set_tls_resumption_enabled(security, false)
+        sec_protocol_options_set_tls_tickets_enabled(security, false)
 
         for material in materials {
             sec_protocol_options_add_pre_shared_key(
