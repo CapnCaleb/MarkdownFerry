@@ -52,13 +52,13 @@ MarkdownFerry is released under the MIT license. The copyright holder is Caleb. 
 ## Third-party notices
 
 - **swift-markdown** and **swift-cmark**, linked by both apps. swift-markdown is Apache 2.0 with a Runtime Library Exception. swift-cmark is BSD-2-Clause, with some parts under other permissive terms in its `COPYING` file.
-- **mermaid.js 11.17.2**, bundled unmodified in the iPhone and iPad app. MIT license, copyright (c) 2014 - 2022 Knut Sveidqvist. The full text is in `MarkdownFerry/Mermaid/mermaid-LICENSE.txt` and ships inside the app. Source: <https://github.com/mermaid-js/mermaid>.
-- `mermaid.min.js` contains other libraries, under their own licenses:
-  - MIT: Cytoscape with its cose-bilkent and fcose layouts (cose-base, layout-base), dagre-d3-es, Day.js, es-toolkit, fastdom, Iconify utils, js-yaml, KaTeX, khroma, Langium with Microsoft's vscode-jsonrpc and vscode-languageserver, Lodash, Marked, Rough.js, sanitize-url, Stylis, ts-dedent, uuid, and venn.js.
-  - ISC: D3 and internmap. A few D3 modules (d3-ease, and the older d3-array, d3-path, and d3-shape that d3-sankey uses) are BSD-3-Clause.
-  - BSD-3-Clause: d3-sankey.
-  - Apache 2.0: Chevrotain.
-  - Apache 2.0 or MPL 2.0, at the user's choice: DOMPurify. MarkdownFerry uses it under Apache 2.0.
+- **mermaid.js 13.0.0**, bundled unmodified in the iPhone and iPad app. MIT license, copyright (c) 2014 - 2026 Knut Sveidqvist. The full text is in `MarkdownFerry/Mermaid/mermaid-LICENSE.txt` and ships inside the app. Source: <https://github.com/mermaid-js/mermaid>.
+- `mermaid.min.js` has no third-party dependencies. It contains code ported from other libraries. Their full notices are in the comment at the top of that file, which ships inside the app:
+  - MIT: venn.js, ZenUML Core, sanitize-url, and mermaid-ascii.
+  - ISC: d3-hierarchy and d3-format.
+  - BSD-3-Clause: d3-sankey, d3-array, d3-shape, and fmin.
+
+Everything bundled or linked is under a permissive license. No copyleft code is included.
 
 The way diagrams are drawn was informed by [MarkEdit](https://github.com/MarkEdit-app/MarkEdit) and its preview extension (MIT). None of their code is included.
 

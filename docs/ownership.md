@@ -29,7 +29,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry/DiagramStore.swift` | One open document's drawings, in memory. Draws each source once per set of colors and releases the web view when idle. |
 | `MarkdownFerry/MermaidRenderer.swift` | Runs the bundled mermaid.js in an off-screen web view with no network, and turns the result into a vector page. |
 | `MarkdownFerry/DiagramZoomView.swift` | One diagram full screen: pinch, drag, double-tap, and close. |
-| `MarkdownFerry/Mermaid/` | mermaid.min.js 11.17.2, unmodified, without the ELK layout engine, and its license. |
+| `MarkdownFerry/Mermaid/` | mermaid.min.js 13.0.0, unmodified, without the ELK layout engine, and its license. |
 | `MarkdownFerry/DebugLaunchFixture.swift` | Debug builds only. Launch arguments that open a file in the reader with a theme, a heading, and a diagram, for screenshots. |
 | `MarkdownFerry/Assets.xcassets` | Viewer asset catalog. |
 
@@ -54,7 +54,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | --- | --- |
 | `MarkdownFerryTests/ViewerModelTests.swift` | Lifetime tests for the viewer screen models, the in-memory window rules, local files, per-window themes, history, and which scene an open uses. |
 | `MarkdownFerryTests/HostedReader.swift` | Puts the reader in an iPhone-sized window for the layout tests. |
-| `MarkdownFerryTests/DiagramTests.swift` | Diagrams drawn once, the fallback, sources that ask for ELK, colors, no network, release, reading position, and zoom. |
+| `MarkdownFerryTests/DiagramTests.swift` | Diagrams drawn once, the fallback, sources that ask for ELK, each diagram type from the one file, colors, no network, release, reading position, and zoom. |
 | `MarkdownFerryTests/CodeBlockLayoutTests.swift` | A long code line stays one line, copying a block includes its source, and the reader hosts each block at its full height with the text below it. |
 
 ## FerryKit
@@ -150,6 +150,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0014-code-blocks.md` | Syntax highlighting, token colors, and non-wrapping horizontally scrolling code blocks. |
 | `docs/decisions/0015-mermaid-diagrams.md` | Mermaid diagrams, full-screen zoom, and how the text view hosts and sizes a block. |
 | `docs/decisions/0016-mermaid-without-elk.md` | Which mermaid build is bundled, and why it has no ELK. |
+| `docs/decisions/0017-mermaid-13.md` | Mermaid 13, and the rule that dependencies are permissively licensed. |
 | `scripts/release-mac.sh` | Archives, notarizes, staples, and zips the Mac app. Team ID and notary profile come from the environment. |
 | `README.md` | What the apps are, privacy, how to build and pair, the license, third-party notices, and the release checklist. |
 | `LICENSE` | MIT license. Copyright holder Caleb. |
