@@ -86,7 +86,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/FerryService.swift` | Bonjour service type, instance-name limit, and device-id TXT record. |
 | `FerryKit/Sources/FerryKit/FerryDeviceID.swift` | Stable id of one install. |
 | `FerryKit/Sources/FerryKit/FerryDeviceName.swift` | Trims the device name hello carries. |
-| `FerryKit/Sources/FerryKit/PairingKeyStore.swift` | Keychain protocol and the this-device-only generic-password store. |
+| `FerryKit/Sources/FerryKit/PairingKeyStore.swift` | Keychain protocol and the generic-password store: the data-protection keychain on iOS, the login keychain on macOS. Logs a refused request's status. |
 | `FerryKit/Sources/FerryKit/PairingTranscript.swift` | Bytes of one passcode pairing exchange. |
 | `FerryKit/Sources/FerryKit/FerryPairing.swift` | Passcode, TLS pre-shared keys without session resumption, trust, device name, and unpair. |
 | `FerryKit/Sources/FerryKit/FerryAdvertiser.swift` | Advertises the Mac and accepts connections. Cancels the listener when released. |
@@ -131,6 +131,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Tests/FerryKitTests/ThemeContrastTests.swift` | Contrast of each reading theme, including code tokens, and that fixed themes do not follow appearance. |
 | `FerryKit/Tests/FerryKitTests/LocalMarkdownFileTests.swift` | In-memory reads, rejected files, and inbox copies that are deleted. |
 | `FerryKit/Tests/FerryKitTests/OpenHistoryTests.swift` | History order, dedupe, filtering, delete, and the file round trip. |
+| `FerryKit/Tests/FerryKitTests/KeychainPairingKeyStoreTests.swift` | The shipping store on the real Mac login keychain, under a service made for the test. |
 | `FerryKit/Tests/FerryKitTests/LifetimeTests.swift` | Lifetime tests for the browser, the advertiser, a started connection, and pairing. |
 
 ## Project
@@ -170,6 +171,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0018-review-mode.md` | Clip instead of Copy, the review, where it goes, and its markdown format. |
 | `docs/decisions/0019-review-message.md` | The review message, protocol version 2, and no TLS resumption. |
 | `docs/decisions/0020-received-reviews.md` | The reviews folder, the Mac's list, and its entitlements. |
+| `docs/decisions/0021-mac-login-keychain.md` | Why the Mac's pairing keys are in the login keychain, its signing team, and the keychain log. |
 | `scripts/release-mac.sh` | Archives, notarizes, staples, and zips the Mac app. Team ID and notary profile come from the environment. |
 | `README.md` | What the apps are, privacy, how to build and pair, the license, third-party notices, and the release checklist. |
 | `LICENSE` | MIT license. Copyright holder Caleb. |

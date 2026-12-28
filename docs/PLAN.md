@@ -35,3 +35,4 @@ The first ten steps are done. Later follow-ups are recorded in decisions 0011 to
 ## After the first ten
 
 15. **Review mode.** Done. Clip replaces Copy. Each document window has a review of clips and notes. It goes back to the document's Mac over the paired connection, or through the share sheet for a local file. The Mac saves it in Documents and lists it. See `docs/decisions/0018-review-mode.md`, `0019-review-message.md`, and `0020-received-reviews.md`.
+16. **Pairing on the Mac.** Done. The Mac app keeps its pairing keys in the login keychain, which needs no provisioning profile, and is signed by the team. The separate workspace is gone. See `docs/decisions/0021-mac-login-keychain.md`.
