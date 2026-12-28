@@ -29,7 +29,10 @@ struct DocumentWindowView: View {
                 .toolbar {
                     if let onDismiss {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Done", action: onDismiss)
+                            Button(action: onDismiss) {
+                                Image(systemName: "xmark")
+                            }
+                            .accessibilityLabel("Done")
                         }
                     }
                 }
@@ -46,6 +49,10 @@ struct DocumentWindowView: View {
         }
         .onChange(of: windowID) { _, newID in
             adopt(newID)
+        }
+        .task(id: windowID) {
+            adopt(windowID)
+            model?.useSavedThemeIfUnchosen()
         }
     }
 
@@ -118,17 +125,18 @@ private struct DocumentWindowContent: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     themeMenu
                 }
+                .visibilityPriority(ReaderToolbarPriority.theme)
             }
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    Task { await model.reload() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
+            if model.updateAvailable && !model.removed {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Task { await model.reload() }
+                    } label: {
+                        Label("Reload", systemImage: "arrow.clockwise")
+                    }
+                    .accessibilityLabel("Reload")
                 }
-                .accessibilityLabel("Reload")
-                .accessibilityHidden(!model.updateAvailable || model.removed)
-                .disabled(!model.updateAvailable || model.removed)
-                .opacity(model.updateAvailable && !model.removed ? 1 : 0)
+                .visibilityPriority(ReaderToolbarPriority.reload)
             }
         }
     }
@@ -145,7 +153,7 @@ private struct DocumentWindowContent: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Image(systemName: "circle.lefthalf.filled")
+            Label("Theme", systemImage: "circle.lefthalf.filled")
         }
         .accessibilityLabel("Theme")
     }
@@ -159,6 +167,18 @@ private struct DocumentWindowContent: View {
             .padding(.top, ViewerLayout.reloadInset)
             .accessibilityAddTraits(.isStaticText)
     }
+}
+
+/// Which trailing reader control stays on screen the longest.
+///
+/// A lower priority moves into the overflow menu first. Headings stay the longest.
+/// Reload is above the theme because it is the way to pick up an edit. The theme
+/// and scroll-to-top give up their slots before either of those.
+enum ReaderToolbarPriority {
+    static let headings = ToolbarItemVisibilityPriority.high
+    static let reload = ToolbarItemVisibilityPriority(lowerThan: headings)
+    static let theme = ToolbarItemVisibilityPriority(lowerThan: reload)
+    static let scrollToTop = ToolbarItemVisibilityPriority(lowerThan: theme)
 }
 
 private func readingColorScheme(_ chrome: ReadingChrome) -> ColorScheme? {

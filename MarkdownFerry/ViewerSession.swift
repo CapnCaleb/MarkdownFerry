@@ -22,7 +22,8 @@ final class ViewerSession {
     private(set) var paired: Set<FerryDeviceID> = []
 
     @ObservationIgnored private let pairing: FerryPairing?
-    @ObservationIgnored private let themes: ReadingThemePreference
+    /// Nil uses the device defaults at the moment a document is opened.
+    @ObservationIgnored private let themesOverride: ReadingThemePreference?
     @ObservationIgnored private var libraries: [FerryDeviceID: MacLibraryModel] = [:]
     @ObservationIgnored private var opens: [DocumentWindowID: OpenRequest] = [:]
 
@@ -56,12 +57,12 @@ final class ViewerSession {
     init(
         browsing: Bool,
         pairing: FerryPairing?,
-        themes: ReadingThemePreference = .standard,
+        themes: ReadingThemePreference? = nil,
         history: HistoryModel? = nil,
         localComputerName: String = HistoryModel.computerName(on: .phone)
     ) {
         self.pairing = pairing
-        self.themes = themes
+        self.themesOverride = themes
         self.localComputerName = localComputerName
         self.history = history ?? HistoryModel(
             store: OpenHistoryStore(fileURL: OpenHistoryStore.applicationSupportURL)
@@ -99,6 +100,11 @@ final class ViewerSession {
 
     func existingLibrary(_ id: FerryDeviceID) -> MacLibraryModel? {
         libraries[id]
+    }
+
+    /// The theme a document opened now should copy. A nil override reads the device defaults then.
+    private var themes: ReadingThemePreference {
+        themesOverride ?? .standard
     }
 
     /// Records a new window. The caller opens that id. The text is fetched by the window.

@@ -40,13 +40,16 @@ final class DocumentWindowModel {
     private(set) var removed = false
     private(set) var reloadFailed = false
     private(set) var failureMessage = "The document could not be opened."
-    /// Captured when the window is created. Later picks in other windows do not change it.
+    /// Copied when the window is created, and once more on screen if the reader has not chosen.
+    /// A theme chosen in this document stays. Later picks in other windows do not change it.
     private(set) var themeID: ReadingTheme
     var theme: DocumentTheme { themeID.documentTheme }
 
     @ObservationIgnored private let documentID: DocumentID?
     @ObservationIgnored private let channel: (any DocumentChannel)?
     @ObservationIgnored private let preference: ReadingThemePreference
+    /// Set when this document's reader picks a theme. Until then the saved identifier can be read again.
+    @ObservationIgnored private var choseTheme = false
     /// Removes the notice handler from `deinit`, which is not on the main actor.
     nonisolated private let noticeCancel = NoticeCancel()
     @ObservationIgnored private var hash: ContentHash?
@@ -97,8 +100,22 @@ final class DocumentWindowModel {
 
     /// Changes this window and remembers the identifier for the next document opened on this device.
     func selectTheme(_ theme: ReadingTheme) {
+        choseTheme = true
         themeID = theme
         preference.identifier = theme
+    }
+
+    /// Copies the saved identifier when this document has not chosen one.
+    ///
+    /// The copy at init can miss a value that is already on disk. The document view calls this
+    /// once it is on screen. A theme chosen here is left alone, including when another document
+    /// changes the saved identifier later.
+    func useSavedThemeIfUnchosen() {
+        guard !choseTheme else { return }
+        let saved = preference.identifier
+        if themeID != saved {
+            themeID = saved
+        }
     }
 
     func loadIfNeeded() {

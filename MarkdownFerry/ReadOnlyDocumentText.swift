@@ -71,6 +71,9 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
     var theme: DocumentTheme
     var chrome: ReadingChrome
     var dynamicTypeSize: DynamicTypeSize
+    /// Safe area of the reader, including the navigation bar and a top safe-area bar.
+    /// The text view draws under those bars; this inset keeps the top line below them.
+    var verticalSafeArea: EdgeInsets
     var jumpAnchor: HeadingAnchor?
     var jumpGeneration: Int
     var selectionActions: [SelectionMenuAction]
@@ -97,7 +100,8 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
         view.spellCheckingType = .no
         view.autocorrectionType = .no
         view.alwaysBounceVertical = true
-        view.contentInsetAdjustmentBehavior = .automatic
+        view.contentInsetAdjustmentBehavior = .never
+        view.automaticallyAdjustsScrollIndicatorInsets = false
         view.topEdgeEffect.style = .automatic
         view.bottomEdgeEffect.style = .automatic
         view.topEdgeEffect.isHidden = false
@@ -129,9 +133,13 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             chrome: chrome,
             dynamicTypeSize: dynamicTypeSize
         )
+        // Captured before the token is stored. Assigning the token, or the attributed
+        // string, would make this look like a later update and would drop the offset to zero.
+        let firstDraw = coordinator.token == nil
+        let wasPinned = firstDraw || coordinator.isPinned(textView)
         if coordinator.token != token {
             let markdownChanged = coordinator.token?.markdown != markdown
-            let captured = coordinator.token == nil ? nil : coordinator.visibleUTF16(in: textView)
+            let captured = firstDraw ? nil : coordinator.visibleUTF16(in: textView)
             let capturedPlace = captured.flatMap { coordinator.outline.place(atUTF16: $0) }
             coordinator.prepareReplacement(
                 markdownChanged: markdownChanged,
@@ -151,8 +159,14 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             coordinator.suppress = false
         }
 
-        coordinator.noteJump(generation: jumpGeneration, anchor: jumpAnchor)
-        coordinator.applyPending(in: textView)
+        coordinator.syncReading(
+            topInset: verticalSafeArea.top,
+            bottomInset: verticalSafeArea.bottom,
+            jumpGeneration: jumpGeneration,
+            jumpAnchor: jumpAnchor,
+            pinToTop: wasPinned,
+            in: textView
+        )
     }
 
     final class Coordinator: NSObject, UITextViewDelegate, UITextDragDelegate {
@@ -163,6 +177,17 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
         private var pending: PendingScroll?
         private var applying = false
         private var jumpGeneration = 0
+        private var requestedTopInset: CGFloat = 0
+        private var requestedBottomInset: CGFloat = 0
+        /// Where a programmatic scroll should stay until the reader drags.
+        /// A sheet dismissing on top of the text view can put the offset back.
+        private var held: HeldPlace?
+        private var heldCorrections = 0
+        private var unresolvedAttempts = 0
+
+        func isPinned(_ textView: UITextView) -> Bool {
+            abs(textView.contentOffset.y + textView.adjustedContentInset.top) <= 1
+        }
 
         func prepareReplacement(
             markdownChanged: Bool,
@@ -171,46 +196,111 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             outline: [MarkdownHeading]
         ) {
             self.outline = outline
+            held = nil
             if let utf16 {
                 pending = markdownChanged ? .place(place) : .utf16(utf16)
             }
         }
 
+        /// Applies the safe-area insets, records a new jump, and moves the offset.
+        ///
+        /// `pinToTop` is the position from before this update. Assigning attributed text
+        /// resets the offset to zero, so a reader who was at the top is put back there
+        /// after the inset is known. A jump, including a jump to the top, wins over that.
+        func syncReading(
+            topInset: CGFloat,
+            bottomInset: CGFloat,
+            jumpGeneration: Int,
+            jumpAnchor: HeadingAnchor?,
+            pinToTop: Bool,
+            in textView: FerryTextView
+        ) {
+            requestedTopInset = topInset
+            requestedBottomInset = bottomInset
+            noteJump(generation: jumpGeneration, anchor: jumpAnchor)
+            if pending == nil, pinToTop {
+                held = .top
+                heldCorrections = 0
+            }
+            applyPending(in: textView)
+        }
+
         func noteJump(generation: Int, anchor: HeadingAnchor?) {
             guard jumpGeneration != generation else { return }
             jumpGeneration = generation
+            held = nil
+            unresolvedAttempts = 0
             if let anchor {
                 pending = .heading(anchor)
+            } else {
+                pending = .top
             }
         }
 
         func applyPending(in textView: FerryTextView) {
-            guard !suppress, !applying, let pending else { return }
+            guard !suppress, !applying else { return }
             guard textView.bounds.width > 0, textView.bounds.height > 0 else { return }
             applying = true
             defer { applying = false }
-            let finished: Bool
-            switch pending {
-            case .utf16(let offset):
-                finished = scroll(to: offset, in: textView, animated: false)
-            case .place(nil):
-                finished = scrollToTop(in: textView)
-            case .place(let place?):
-                if let heading = outline.heading(for: place) {
-                    finished = scroll(to: heading.utf16Location, in: textView, animated: false)
-                } else {
-                    finished = scrollToTop(in: textView)
-                }
-            case .heading(let anchor):
-                guard let heading = outline.first(where: { $0.anchor == anchor }) else {
-                    self.pending = nil
-                    return
-                }
-                finished = scroll(to: heading.utf16Location, in: textView, animated: true)
+            applyInsets(in: textView)
+            guard let pending else {
+                holdPlace(in: textView)
+                return
             }
-            if finished {
+            switch resolved(pending, in: textView) {
+            case .missing:
                 self.pending = nil
+                unresolvedAttempts = 0
+            case .unready:
+                unresolvedAttempts += 1
+                if unresolvedAttempts > 30 {
+                    self.pending = nil
+                    unresolvedAttempts = 0
+                } else {
+                    textView.setNeedsLayout()
+                }
+            case .place(let place):
+                let offset = offsetY(for: place, in: textView)
+                if abs(textView.contentOffset.y - offset) > 1 {
+                    textView.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+                }
+                if abs(textView.contentOffset.y - offset) <= 1 {
+                    self.pending = nil
+                    unresolvedAttempts = 0
+                    held = place
+                    heldCorrections = 0
+                } else {
+                    unresolvedAttempts += 1
+                    if unresolvedAttempts > 8 {
+                        self.pending = nil
+                        unresolvedAttempts = 0
+                        held = place
+                        heldCorrections = 0
+                    } else {
+                        textView.setNeedsLayout()
+                    }
+                }
             }
+        }
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            held = nil
+        }
+
+        func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+            held = nil
+            return true
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            guard !applying, !suppress, let textView = scrollView as? FerryTextView else { return }
+            if textView.isTracking || textView.isDragging {
+                held = nil
+                return
+            }
+            applying = true
+            defer { applying = false }
+            holdPlace(in: textView)
         }
 
         func textView(
@@ -255,41 +345,134 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             return textView.offset(from: textView.beginningOfDocument, to: position)
         }
 
-        private func scroll(to location: Int, in textView: UITextView, animated: Bool) -> Bool {
-            guard textView.contentSize.height > 0 else { return false }
-            let length = (textView.text as NSString?)?.length ?? 0
-            let clamped = min(max(location, 0), length)
-            guard let position = textView.position(from: textView.beginningOfDocument, offset: clamped),
-                  let range = textView.textRange(from: position, to: position) else {
-                return false
+        private func applyInsets(in textView: UITextView) {
+            let top = max(requestedTopInset, textView.safeAreaInsets.top)
+            let bottom = max(requestedBottomInset, textView.safeAreaInsets.bottom)
+            let insets = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
+            if textView.contentInset != insets {
+                let oldTop = textView.contentInset.top
+                textView.contentInset = insets
+                // Keep the same line under the bar when the inset changes and nobody
+                // is waiting to move to a heading or back to the top.
+                if pending == nil, held == nil {
+                    let delta = top - oldTop
+                    if abs(delta) > 0.5 {
+                        textView.contentOffset.y -= delta
+                    }
+                }
             }
-            let rect = textView.firstRect(for: range)
-            guard !rect.isNull, !rect.isInfinite else { return false }
-            if rect == .zero, clamped > 0 {
-                return false
+            if textView.verticalScrollIndicatorInsets != insets {
+                textView.verticalScrollIndicatorInsets = insets
             }
-            let contentY = textView.contentOffset.y + rect.minY
-            let minimum = -textView.adjustedContentInset.top
-            let maximum = max(
-                minimum,
-                textView.contentSize.height - textView.bounds.height + textView.adjustedContentInset.bottom
-            )
-            let target = min(max(contentY - textView.adjustedContentInset.top, minimum), maximum)
-            suppress = true
-            textView.setContentOffset(CGPoint(x: 0, y: target), animated: animated)
-            suppress = false
-            return true
         }
 
-        private func scrollToTop(in textView: UITextView) -> Bool {
-            guard textView.bounds.height > 0 else { return false }
-            suppress = true
-            textView.setContentOffset(
-                CGPoint(x: 0, y: -textView.adjustedContentInset.top),
-                animated: false
+        private func holdPlace(in textView: UITextView) {
+            guard let held else { return }
+            let offset = offsetY(for: held, in: textView)
+            guard abs(textView.contentOffset.y - offset) > 1 else { return }
+            heldCorrections += 1
+            // A closing sheet can put the offset back for a fraction of a second.
+            // Stop if that fight never ends, so an idle reader does not keep scrolling.
+            if heldCorrections > 180 {
+                self.held = nil
+                return
+            }
+            textView.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+        }
+
+        private func offsetY(for place: HeldPlace, in textView: UITextView) -> CGFloat {
+            let contentY: CGFloat?
+            switch place {
+            case .top:
+                contentY = nil
+            case .contentY(let y):
+                contentY = y
+            }
+            return readingContentOffsetY(
+                contentY: contentY,
+                contentHeight: textView.contentSize.height,
+                viewportHeight: textView.bounds.height,
+                topInset: textView.adjustedContentInset.top,
+                bottomInset: textView.adjustedContentInset.bottom
             )
-            suppress = false
-            return true
+        }
+
+        private enum ResolvedScroll {
+            case place(HeldPlace)
+            case unready
+            case missing
+        }
+
+        private func resolved(_ pending: PendingScroll, in textView: UITextView) -> ResolvedScroll {
+            switch pending {
+            case .top, .place(nil):
+                return .place(.top)
+            case .utf16(let offset):
+                guard textView.contentSize.height > 0 else { return .unready }
+                guard let contentY = contentY(atUTF16: offset, in: textView) else { return .unready }
+                return .place(.contentY(contentY))
+            case .place(let place?):
+                guard let heading = outline.heading(for: place) else { return .place(.top) }
+                return resolved(.heading(heading.anchor), in: textView)
+            case .heading(let anchor):
+                guard let heading = outline.first(where: { $0.anchor == anchor }) else { return .missing }
+                guard textView.contentSize.height > 0 else { return .unready }
+                guard let contentY = contentY(atUTF16: heading.utf16Location, in: textView) else {
+                    return .unready
+                }
+                return .place(.contentY(contentY))
+            }
+        }
+
+        /// Content-space Y of a UTF-16 offset. Zero is the start of the text container's
+        /// content, above the container inset. Nil means the layout is not ready yet.
+        private func contentY(atUTF16 utf16: Int, in textView: UITextView) -> CGFloat? {
+            let length = (textView.text as NSString?)?.length ?? 0
+            guard length > 0 else { return 0 }
+            let clamped = min(max(utf16, 0), length)
+            let probe = min(clamped, length - 1)
+            if let fragmentY = fragmentTop(atUTF16: probe, in: textView) {
+                return fragmentY
+            }
+            return caretTop(atUTF16: clamped, in: textView)
+        }
+
+        /// Top of the layout fragment, in content coordinates. The fragment frame is in the
+        /// text container's coordinates, and the container sits below `textContainerInset`.
+        private func fragmentTop(atUTF16 utf16: Int, in textView: UITextView) -> CGFloat? {
+            guard let layoutManager = textView.textLayoutManager,
+                  let content = layoutManager.textContentManager,
+                  let location = content.location(content.documentRange.location, offsetBy: utf16) else {
+                return nil
+            }
+            if let end = content.location(location, offsetBy: 1),
+               let range = NSTextRange(location: location, end: end) {
+                layoutManager.ensureLayout(for: range)
+            }
+            guard let fragment = layoutManager.textLayoutFragment(for: location) else { return nil }
+            let state = fragment.state
+            let ready = state == NSTextLayoutFragment.State.calculatedUsageBounds
+                || state == NSTextLayoutFragment.State.layoutAvailable
+            guard ready else { return nil }
+            let frame = fragment.layoutFragmentFrame
+            guard !frame.isNull, !frame.isInfinite, frame.width > 0 || frame.height > 0 else { return nil }
+            return textView.textContainerInset.top + frame.minY
+        }
+
+        /// Caret rect converted into content coordinates. Used when the fragment is not ready.
+        private func caretTop(atUTF16 utf16: Int, in textView: UITextView) -> CGFloat? {
+            guard let position = textView.position(from: textView.beginningOfDocument, offset: utf16),
+                  let range = textView.textRange(from: position, to: position) else {
+                return nil
+            }
+            var rect = textView.firstRect(for: range)
+            let input = textView.textInputView
+            if input !== textView {
+                rect = textView.convert(rect, from: input)
+            }
+            guard !rect.isNull, !rect.isInfinite else { return nil }
+            if rect == .zero, utf16 > 0 { return nil }
+            return textView.contentOffset.y + rect.minY
         }
 
         private func selectedText(in textView: UITextView, ranges: [NSValue]) -> String {
@@ -310,6 +493,13 @@ extension ReadOnlyDocumentText.Coordinator {
         case utf16(Int)
         case place(ReadingPlace?)
         case heading(HeadingAnchor)
+        case top
+    }
+
+    /// A content position the reader asked to see. `.top` is the start of the document.
+    enum HeldPlace {
+        case top
+        case contentY(CGFloat)
     }
 
     struct DrawToken: Equatable {

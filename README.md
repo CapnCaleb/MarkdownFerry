@@ -8,7 +8,7 @@ The Mac app is signed with a Developer ID and notarized. It is not on the App St
 
 A document's text lives only in memory. It is not written to disk, a cache, SwiftData, or state restoration. Backgrounding keeps the text. A force-quit or a memory eviction drops it. On iPhone, closing the document drops it too. On iPad, a window the system restores after relaunch shows that the document is gone.
 
-The viewer keeps a history of what you opened: the file name, the computer name, and the date. That list is saved on the device. It does not include the document, the path, or a bookmark. The last reading theme is the only thing stored in UserDefaults, and it is only the theme's name. An open document keeps the theme it had when it was opened.
+The viewer keeps a history of what you opened: the file name, the computer name, and the date. That list is saved on the device. It does not include the document, the path, or a bookmark. The last reading theme is the only thing stored in UserDefaults, and it is only the theme's name. A document uses that theme when it opens. An open document keeps its theme when another document picks a different one.
 
 Pair once with the six-digit code on the Mac. Both sides remember a long-term key in the Keychain on that device. Later connections use the key and do not ask again. Unpair on either side forgets that key.
 
@@ -37,7 +37,7 @@ The first time each app looks at the local network, the system asks for permissi
 2. Drag `.md`, `.markdown`, `.txt`, or `.text` files onto that window, or use Add. Each row can be removed. The app reads the file again on every request, so a save on disk is what the phone sees next.
 3. Launch MarkdownFerry on the iPhone or iPad. It opens on History. The Macs tab lists Macs on the network. Select one and type the code.
 4. Open a document from the Mac. On iPhone it fills the app. On iPad it gets its own window. Its name is added under that Mac on History. Open it again and the viewer fetches the latest copy. Pull to refresh the Mac's list, or bring the library back to the foreground. History keeps one row per file name on that Mac, newest first.
-5. The plus button on History opens a markdown or plain-text file on this device. It is read into memory. On iPhone it fills the app, and Done closes it. On iPad it opens in its own window. The name is listed under On This iPhone or On This iPad. Open In does the same, including when Files launches the app. The viewer does not keep a bookmark.
+5. The plus button on History opens a markdown or plain-text file on this device. It is read into memory. On iPhone it fills the app, and the close button dismisses it. On iPad it opens in its own window. The name is listed under On This iPhone or On This iPad. Open In does the same, including when Files launches the app. The viewer does not keep a bookmark. The reader toolbar has the heading list, the theme, and scroll to top. The heading list stays visible the longest. Theme and scroll to top move into the overflow menu when the bar is short. Reload appears there when the Mac has a newer copy.
 6. Filter History to one computer from the toolbar. Swipe a name to remove it, or clear the list. That removes names only.
 7. Unpair from the phone's library or from the Mac's trusted-device list. The next connection needs a new code.
 

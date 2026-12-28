@@ -3,11 +3,12 @@ import FerryKit
 
 /// The last reading theme chosen on this device.
 ///
-/// UserDefaults stores the theme identifier and nothing else. An open window copies the
-/// identifier when it is created and does not read this again.
+/// UserDefaults stores the theme identifier and nothing else. A new document copies the
+/// identifier when it opens. After the reader picks a theme in that document, the copy stays.
 nonisolated struct ReadingThemePreference {
     static let storageKey = "readingTheme"
-    static let standard = ReadingThemePreference(defaults: .standard)
+    /// The app's defaults, read when a document opens. Not captured at process start.
+    static var standard: ReadingThemePreference { ReadingThemePreference(defaults: .standard) }
 
     private let defaults: UserDefaults
 

@@ -159,6 +159,86 @@ func anUnknownThemeIdentifierFallsBackToAutomatic() throws {
 
 @Test
 @MainActor
+func aNewlyOpenedDocumentUsesTheSavedTheme() throws {
+    let suite = "MarkdownFerryTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(ReadingTheme.gridglow.rawValue, forKey: ReadingThemePreference.storageKey)
+
+    let preference = ReadingThemePreference(defaults: defaults)
+    #expect(preference.identifier == .gridglow)
+    let session = ViewerSession(
+        browsing: false,
+        pairing: try FerryPairing(store: ViewerMemoryKeyStore()),
+        themes: preference
+    )
+
+    let local = session.makeDocumentWindow(session.openLocal(title: "Notes.md", markdown: "# Notes"))
+    #expect(local.phase == .ready)
+    #expect(local.themeID == .gridglow)
+    #expect(local.text == "# Notes")
+
+    let opener = DocumentOpener()
+    let inAppID = session.openLocal(title: "Local.md", markdown: "# Local")
+    opener.openDocument(inAppID, in: session, supportsMultipleWindows: false) { _ in }
+    let presented = try #require(opener.presented)
+    let inApp = session.makeDocumentWindow(presented)
+    #expect(inApp.themeID == .gridglow)
+    #expect(inApp.text == "# Local")
+
+    let library = try #require(session.library(for: sampleMac))
+    let mac = session.makeDocumentWindow(session.open(macID: library.macID, documentID: DocumentID()))
+    #expect(mac.themeID == .gridglow)
+    #expect(mac.text == nil)
+
+    let relaunchedDefaults = ReadingThemePreference(defaults: defaults)
+    #expect(relaunchedDefaults.identifier == .gridglow)
+    let relaunched = ViewerSession(
+        browsing: false,
+        pairing: try FerryPairing(store: ViewerMemoryKeyStore()),
+        themes: relaunchedDefaults
+    )
+    let again = relaunched.makeDocumentWindow(relaunched.openLocal(title: "Again.md", markdown: "again"))
+    #expect(again.themeID == .gridglow)
+    #expect(again.text == "again")
+
+    local.selectTheme(.paper)
+    #expect(local.themeID == .paper)
+    #expect(inApp.themeID == .gridglow)
+    #expect(preference.identifier == .paper)
+    let next = session.makeDocumentWindow(session.openLocal(title: "Next.md", markdown: "next"))
+    #expect(next.themeID == .paper)
+}
+
+@Test
+@MainActor
+func aDocumentReadsTheSavedThemeAgainUntilTheReaderChooses() throws {
+    let suite = "MarkdownFerryTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let preference = ReadingThemePreference(defaults: defaults)
+    let model = DocumentWindowModel(
+        windowID: DocumentWindowID(),
+        title: "Notes.md",
+        markdown: "secret text",
+        preference: preference
+    )
+    #expect(model.themeID == .automatic)
+    #expect(model.text == "secret text")
+
+    defaults.set(ReadingTheme.gridglow.rawValue, forKey: ReadingThemePreference.storageKey)
+    model.useSavedThemeIfUnchosen()
+    #expect(model.themeID == .gridglow)
+
+    model.selectTheme(.paper)
+    defaults.set(ReadingTheme.night.rawValue, forKey: ReadingThemePreference.storageKey)
+    model.useSavedThemeIfUnchosen()
+    #expect(model.themeID == .paper)
+    #expect(preference.identifier == .night)
+}
+
+@Test
+@MainActor
 func aThemedWindowReleases() throws {
     let suite = "MarkdownFerryTests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))

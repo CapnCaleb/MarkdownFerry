@@ -11,66 +11,71 @@ struct DocumentTextView: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
-    @State private var rendered: RenderedMarkdown
+    @State private var renderCache = MarkdownRenderCache()
     @State private var showingOutline = false
+    @State private var queuedAnchor: HeadingAnchor?
     @State private var jumpAnchor: HeadingAnchor?
     @State private var jumpGeneration = 0
-
-    init(
-        markdown: String,
-        theme: DocumentTheme = .standard,
-        chrome: ReadingChrome = .system,
-        selectionActions: [SelectionMenuAction] = []
-    ) {
-        self.markdown = markdown
-        self.theme = theme
-        self.chrome = chrome
-        self.selectionActions = selectionActions
-        _rendered = State(initialValue: RenderedMarkdown(markdown: markdown, theme: theme))
-    }
+    /// Bumped for every jump so a heading scheduled as the list closes cannot overwrite a later one.
+    @State private var jumpTicket = 0
 
     var body: some View {
-        ReadOnlyDocumentText(
-            markdown: markdown,
-            rendered: rendered,
-            theme: theme,
-            chrome: chrome,
-            dynamicTypeSize: dynamicTypeSize,
-            jumpAnchor: jumpAnchor,
-            jumpGeneration: jumpGeneration,
-            selectionActions: selectionActions
-        )
+        let rendered = renderCache.content(markdown: markdown, theme: theme)
+        GeometryReader { proxy in
+            ReadOnlyDocumentText(
+                markdown: markdown,
+                rendered: rendered,
+                theme: theme,
+                chrome: chrome,
+                dynamicTypeSize: dynamicTypeSize,
+                verticalSafeArea: proxy.safeAreaInsets,
+                jumpAnchor: jumpAnchor,
+                jumpGeneration: jumpGeneration,
+                selectionActions: selectionActions
+            )
+            .ignoresSafeArea(edges: .vertical)
+            .scrollEdgeEffectStyle(.automatic, for: .vertical)
+        }
         .background(DocumentTextDrawing.color(theme.background))
-        .ignoresSafeArea(edges: .vertical)
         .scrollEdgeEffectStyle(.automatic, for: .vertical)
         .toolbar {
             if !rendered.outline.isEmpty {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingOutline = true
                     } label: {
-                        Image(systemName: "list.bullet")
+                        Label("Headings", systemImage: "list.bullet")
                     }
                     .accessibilityLabel("Headings")
                     .popover(isPresented: Binding(
                         get: { showingOutline && scenePhase == .active },
                         set: { showingOutline = $0 }
                     )) {
-                        outlineList
+                        outlineList(rendered.outline)
                     }
                 }
+                .visibilityPriority(ReaderToolbarPriority.headings)
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    jumpToTop()
+                } label: {
+                    Label("Scroll to Top", systemImage: "arrow.up.to.line")
+                }
+                .accessibilityLabel("Scroll to Top")
+            }
+            .visibilityPriority(ReaderToolbarPriority.scrollToTop)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
                 showingOutline = false
             }
         }
-        .onChange(of: markdown) { _, newValue in
-            rendered = RenderedMarkdown(markdown: newValue, theme: theme)
-        }
-        .onChange(of: theme) { _, newValue in
-            rendered = RenderedMarkdown(markdown: markdown, theme: newValue)
+        .onChange(of: showingOutline) { _, showing in
+            guard !showing, let anchor = queuedAnchor else { return }
+            queuedAnchor = nil
+            // After this turn, so the jump is not in the same transaction as the list closing.
+            scheduleJump(to: anchor)
         }
         .onChange(of: rendered.outline.isEmpty) { _, isEmpty in
             if isEmpty {
@@ -79,12 +84,27 @@ struct DocumentTextView: View {
         }
     }
 
-    private var outlineList: some View {
+    private func jumpToTop() {
+        queuedAnchor = nil
+        showingOutline = false
+        scheduleJump(to: nil)
+    }
+
+    private func scheduleJump(to anchor: HeadingAnchor?) {
+        jumpTicket += 1
+        let ticket = jumpTicket
+        Task { @MainActor in
+            guard ticket == jumpTicket else { return }
+            jumpAnchor = anchor
+            jumpGeneration += 1
+        }
+    }
+
+    private func outlineList(_ outline: [MarkdownHeading]) -> some View {
         NavigationStack {
-            List(rendered.outline) { heading in
+            List(outline) { heading in
                 Button {
-                    jumpAnchor = heading.anchor
-                    jumpGeneration += 1
+                    queuedAnchor = heading.anchor
                     showingOutline = false
                 } label: {
                     Text(heading.title)
@@ -100,5 +120,25 @@ struct DocumentTextView: View {
         .frame(minWidth: ViewerLayout.outlineWidth, minHeight: ViewerLayout.outlineHeight)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+}
+
+/// The rendered document for the current markdown and theme.
+///
+/// Held by the view so a body pass does not parse again, and updated from those
+/// inputs on every pass so the first paint cannot keep an earlier theme.
+@MainActor
+private final class MarkdownRenderCache {
+    private var markdown: String?
+    private var theme: DocumentTheme?
+    private var rendered = RenderedMarkdown(markdown: "", theme: .standard)
+
+    func content(markdown: String, theme: DocumentTheme) -> RenderedMarkdown {
+        if self.markdown != markdown || self.theme != theme {
+            self.markdown = markdown
+            self.theme = theme
+            rendered = RenderedMarkdown(markdown: markdown, theme: theme)
+        }
+        return rendered
     }
 }
