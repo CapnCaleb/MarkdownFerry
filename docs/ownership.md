@@ -132,6 +132,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0010-history.md` | History of opened names, the plus button, and the Application Support file. |
 | `docs/decisions/0011-iphone-in-app-documents.md` | iPhone documents open in the scene. iPad documents stay in their own windows. |
 | `docs/decisions/0012-reader-fixes.md` | Top inset, first-open theme, heading scroll, toolbar priority, and scroll to top. |
+| `docs/decisions/0013-theme-captured-at-open.md` | A document copies the saved theme once, when it opens. |
 | `scripts/release-mac.sh` | Archives, notarizes, staples, and zips the Mac app. Team ID and notary profile come from the environment. |
 | `README.md` | What the apps are, privacy, how to build and pair, the license, and the release checklist. |
 | `LICENSE` | MIT license. Copyright holder Caleb. |

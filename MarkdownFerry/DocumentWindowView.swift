@@ -50,10 +50,6 @@ struct DocumentWindowView: View {
         .onChange(of: windowID) { _, newID in
             adopt(newID)
         }
-        .task(id: windowID) {
-            adopt(windowID)
-            model?.useSavedThemeIfUnchosen()
-        }
     }
 
     private var readingTheme: ReadingTheme {

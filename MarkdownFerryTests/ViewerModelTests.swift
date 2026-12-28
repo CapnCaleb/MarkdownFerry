@@ -212,29 +212,56 @@ func aNewlyOpenedDocumentUsesTheSavedTheme() throws {
 
 @Test
 @MainActor
-func aDocumentReadsTheSavedThemeAgainUntilTheReaderChooses() throws {
+func anOpenDocumentKeepsTheThemeItCapturedWhenAnotherDocumentPicks() throws {
     let suite = "MarkdownFerryTests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(ReadingTheme.paper.rawValue, forKey: ReadingThemePreference.storageKey)
     let preference = ReadingThemePreference(defaults: defaults)
-    let model = DocumentWindowModel(
-        windowID: DocumentWindowID(),
-        title: "Notes.md",
-        markdown: "secret text",
-        preference: preference
+    let session = ViewerSession(
+        browsing: false,
+        pairing: nil,
+        themes: preference
     )
-    #expect(model.themeID == .automatic)
-    #expect(model.text == "secret text")
+
+    let first = session.makeDocumentWindow(session.openLocal(title: "A.md", markdown: "alpha"))
+    #expect(first.themeID == .paper)
+    #expect(first.text == "alpha")
+    first.loadIfNeeded()
+    #expect(first.themeID == .paper)
+
+    let second = session.makeDocumentWindow(session.openLocal(title: "B.md", markdown: "beta"))
+    #expect(second.themeID == .paper)
+    second.loadIfNeeded()
+
+    second.selectTheme(.night)
+    #expect(second.themeID == .night)
+    #expect(preference.identifier == .night)
+    #expect(defaults.string(forKey: ReadingThemePreference.storageKey) == ReadingTheme.night.rawValue)
+    #expect(first.themeID == .paper)
+
+    // Appearing again calls load once more. A later call does not read the saved theme.
+    first.loadIfNeeded()
+    second.loadIfNeeded()
+    #expect(first.themeID == .paper)
+    #expect(first.text == "alpha")
+    #expect(second.themeID == .night)
+
+    let openedAfter = session.makeDocumentWindow(session.openLocal(title: "C.md", markdown: "gamma"))
+    #expect(openedAfter.themeID == .night)
+    #expect(first.themeID == .paper)
 
     defaults.set(ReadingTheme.gridglow.rawValue, forKey: ReadingThemePreference.storageKey)
-    model.useSavedThemeIfUnchosen()
-    #expect(model.themeID == .gridglow)
+    first.loadIfNeeded()
+    second.loadIfNeeded()
+    #expect(first.themeID == .paper)
+    #expect(second.themeID == .night)
+    #expect(openedAfter.themeID == .night)
+    #expect(preference.identifier == .gridglow)
 
-    model.selectTheme(.paper)
-    defaults.set(ReadingTheme.night.rawValue, forKey: ReadingThemePreference.storageKey)
-    model.useSavedThemeIfUnchosen()
-    #expect(model.themeID == .paper)
-    #expect(preference.identifier == .night)
+    let stored = defaults.persistentDomain(forName: suite) ?? [:]
+    #expect(stored.count == 1)
+    #expect(stored[ReadingThemePreference.storageKey] as? String == ReadingTheme.gridglow.rawValue)
 }
 
 @Test
