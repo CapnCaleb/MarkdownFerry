@@ -347,7 +347,8 @@ private struct MarkdownBuilder {
             source: source,
             language: highlight.language,
             caption: CodeLanguage.caption(from: fence),
-            tokens: highlight.tokens
+            tokens: highlight.tokens,
+            isMermaid: CodeLanguage.isMermaid(fence: fence)
         )
         let code = context.code(wrapping: false)
         writeLineStart(context)

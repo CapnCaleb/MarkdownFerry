@@ -5,6 +5,8 @@ enum ViewerLayout {
     static let padding: CGFloat = 16
     /// Inset inside a code block, around the caption and the code.
     static let codeBlockInset: CGFloat = 8
+    /// Height a diagram keeps until it is drawn and its own shape is known.
+    static let diagramPlaceholderHeight: CGFloat = 120
     static let rowSpacing: CGFloat = 8
     static let captionSpacing: CGFloat = 2
     static let reloadInset: CGFloat = 8

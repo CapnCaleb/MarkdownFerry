@@ -16,6 +16,10 @@ While a document window is inactive or in the background, that window covers the
 
 This is meant to be a good citizen, not a high-security vault.
 
+## Diagrams
+
+A fenced block tagged `mermaid` is drawn as a diagram in the document's theme. Tap it to open it full screen, then pinch, drag, or double-tap to zoom. A diagram that cannot be drawn is shown as its source. Diagrams are drawn on the device by a bundled copy of mermaid.js that has no network access, and they stay in memory like the rest of the document.
+
 ## Build and run
 
 Open `MarkdownFerry.xcworkspace` in Xcode. The viewer scheme is `MarkdownFerry`. The menu bar scheme is `MarkdownFerryServer`. Both need the iOS 27 and macOS 27 SDKs.
@@ -44,6 +48,14 @@ The first time each app looks at the local network, the system asks for permissi
 ## License
 
 MarkdownFerry is released under the MIT license. The copyright holder is Caleb. See `LICENSE`.
+
+## Third-party notices
+
+- **swift-markdown** and **swift-cmark**, linked by both apps. swift-markdown is Apache 2.0 with a Runtime Library Exception. swift-cmark is BSD-2-Clause, with some parts under other permissive terms in its `COPYING` file.
+- **mermaid.js 12.4.1**, bundled unmodified in the iPhone and iPad app. MIT license, copyright (c) 2014 - 2022 Knut Sveidqvist. The full text is in `MarkdownFerry/Mermaid/mermaid-LICENSE.txt` and ships inside the app. Source: <https://github.com/mermaid-js/mermaid>.
+- `mermaid.min.js` contains other libraries, under their own licenses: DOMPurify (Apache 2.0 or MPL 2.0), D3 (ISC), d3-sankey (BSD-3-Clause), Chevrotain (Apache 2.0), elkjs (EPL 2.0, source at <https://github.com/kieler/elkjs>), and KaTeX, Cytoscape, dagre-d3-es, Day.js, Langium, Marked, Rough.js, and Stylis (MIT), among others.
+
+The way diagrams are drawn was informed by [MarkEdit](https://github.com/MarkEdit-app/MarkEdit) and its preview extension (MIT). None of their code is included.
 
 ## Release checklist
 

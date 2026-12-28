@@ -84,6 +84,11 @@ public enum CodeLanguage: String, CaseIterable, Hashable, Sendable {
         }
         return token
     }
+
+    /// Whether the fence tag names a mermaid diagram. It is not a language this scanner highlights.
+    static func isMermaid(fence: String?) -> Bool {
+        fenceToken(fence)?.lowercased() == "mermaid"
+    }
 }
 
 /// What a span of source is. ``plain`` is an identifier or other unclassified text.
@@ -133,12 +138,21 @@ public struct RenderedCodeBlock: Hashable, Sendable {
     /// Nil for an indented block and for a fence with no tag.
     public var caption: String?
     public var tokens: [CodeToken]
+    /// True for a `mermaid` fence. The viewer draws it, and shows the source when it cannot.
+    public var isMermaid: Bool
 
-    public init(source: String, language: CodeLanguage?, caption: String?, tokens: [CodeToken]) {
+    public init(
+        source: String,
+        language: CodeLanguage?,
+        caption: String?,
+        tokens: [CodeToken],
+        isMermaid: Bool = false
+    ) {
         self.source = source
         self.language = language
         self.caption = caption
         self.tokens = tokens
+        self.isMermaid = isMermaid
     }
 }
 

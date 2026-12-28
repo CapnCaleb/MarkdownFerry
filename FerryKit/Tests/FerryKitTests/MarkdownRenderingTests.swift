@@ -311,3 +311,19 @@ private func link(in rendered: RenderedMarkdown, containing word: String) -> URL
     }
     return nil
 }
+
+@Test
+func aMermaidFenceIsMarkedAndKeepsItsSource() throws {
+    let source = "flowchart TD\n    A --> B"
+    for tag in ["mermaid", "Mermaid", "mermaid {theme: dark}"] {
+        let rendered = RenderedMarkdown(markdown: "# A\n\n```\(tag)\n\(source)\n```\n\n# B")
+        let block = try #require(rendered.content.runs.compactMap { $0[RenderedCodeBlockAttribute.self] }.first)
+        #expect(block.isMermaid)
+        #expect(block.source == source)
+        #expect(block.tokens.isEmpty)
+        // One character stands in for the diagram: "A", two newlines, it, and two more.
+        #expect(rendered.outline.last?.utf16Location == 6)
+    }
+    let plain = RenderedMarkdown(markdown: "```swift\nlet mermaid = 1\n```")
+    #expect(plain.content.runs.compactMap { $0[RenderedCodeBlockAttribute.self] }.allSatisfy { !$0.isMermaid })
+}

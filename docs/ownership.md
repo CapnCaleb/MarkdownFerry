@@ -23,9 +23,14 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry/DocumentWindowView.swift` | One document's chrome, in a window or filling the scene: title, theme, reload, close when it fills the scene, the gone state, the app-switcher cover, and the trailing toolbar priorities. |
 | `MarkdownFerry/ReadingThemePreference.swift` | Device-local last reading theme. UserDefaults stores the identifier only. |
 | `MarkdownFerry/DocumentTextView.swift` | Document body: rendered markdown, the heading list, scroll to top, and jump requests. |
-| `MarkdownFerry/ReadOnlyDocumentText.swift` | Read-only TextKit 2 text view, theme drawing, the top content inset, scroll placement, and the selection menu. A code block in a copy is its source. Copy stays on this device. Share and drag-out do not. |
-| `MarkdownFerry/CodeBlockAttachment.swift` | One code block as a non-wrapping, horizontally scrolling text view. Highlight colors are applied when the attachment is created. |
-| `MarkdownFerry/DebugLaunchFixture.swift` | Debug builds only. Launch arguments that open a file in the reader with a theme and a heading, for screenshots. |
+| `MarkdownFerry/ReadOnlyDocumentText.swift` | Read-only TextKit 2 text view, theme drawing, the top content inset, scroll placement, swapping in finished diagrams, and the selection menu. A code block or a diagram in a copy is its source. Copy stays on this device. Share and drag-out do not. |
+| `MarkdownFerry/CodeBlockAttachment.swift` | How the text view hosts and sizes any block, and one code block as a non-wrapping, horizontally scrolling text view. Highlight colors are applied when the attachment is created. |
+| `MarkdownFerry/DiagramAttachment.swift` | One mermaid fence in the document: placeholder, fitted preview, or its source when it cannot be drawn. |
+| `MarkdownFerry/DiagramStore.swift` | One open document's drawings, in memory. Draws each source once per set of colors and releases the web view when idle. |
+| `MarkdownFerry/MermaidRenderer.swift` | Runs the bundled mermaid.js in an off-screen web view with no network, and turns the result into a vector page. |
+| `MarkdownFerry/DiagramZoomView.swift` | One diagram full screen: pinch, drag, double-tap, and close. |
+| `MarkdownFerry/Mermaid/` | mermaid.min.js 12.4.1, unmodified, and its license. |
+| `MarkdownFerry/DebugLaunchFixture.swift` | Debug builds only. Launch arguments that open a file in the reader with a theme, a heading, and a diagram, for screenshots. |
 | `MarkdownFerry/Assets.xcassets` | Viewer asset catalog. |
 
 ## MarkdownFerryServer (macOS menu bar)
@@ -48,6 +53,8 @@ Each file has one owner and one job. Change a file only to do that job.
 | File | Job |
 | --- | --- |
 | `MarkdownFerryTests/ViewerModelTests.swift` | Lifetime tests for the viewer screen models, the in-memory window rules, local files, per-window themes, history, and which scene an open uses. |
+| `MarkdownFerryTests/HostedReader.swift` | Puts the reader in an iPhone-sized window for the layout tests. |
+| `MarkdownFerryTests/DiagramTests.swift` | Diagrams drawn once, the fallback, colors, no network, release, reading position, and zoom. |
 | `MarkdownFerryTests/CodeBlockLayoutTests.swift` | A long code line stays one line, copying a block includes its source, and the reader hosts each block at its full height with the text below it. |
 
 ## FerryKit
@@ -76,7 +83,8 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/VendedFileSource.swift` | Read and watch seam for one vended file. |
 | `FerryKit/Sources/FerryKit/VendedDocumentRegistry.swift` | In-memory vended-document list, fresh reads, and added, changed, and removed events. |
 | `FerryKit/Sources/FerryKit/DocumentTheme.swift` | Reading themes: semantic and fixed colors, code token colors, Dynamic Type text styles, and the theme identifier. |
-| `FerryKit/Sources/FerryKit/CodeSyntax.swift` | Fence-language aliases and the one-pass code tokenizer. |
+| `FerryKit/Sources/FerryKit/CodeSyntax.swift` | Fence-language aliases, the mermaid mark, and the one-pass code tokenizer. |
+| `FerryKit/Sources/FerryKit/MermaidThemeVariables.swift` | A reading theme's colors under mermaid's variable names. |
 | `FerryKit/Sources/FerryKit/MarkdownOutline.swift` | Heading anchors and the reading place matched against an outline. |
 | `FerryKit/Sources/FerryKit/ReadingScroll.swift` | Content offset that places a heading, or the top of the document, just below the top inset. |
 | `FerryKit/Sources/FerryKit/MarkdownPresentation.swift` | Per-run style attribute the viewer turns into a system font, color, and optional heading shadow. |
@@ -101,6 +109,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Tests/FerryKitTests/DocumentClientTests.swift` | Viewer list, fetch, notices, a trusted reconnect, and a client released while it is reading. |
 | `FerryKit/Tests/FerryKitTests/MarkdownRenderingTests.swift` | Parsed markdown, the heading outline, code blocks, and reading-place matching. |
 | `FerryKit/Tests/FerryKitTests/CodeSyntaxTests.swift` | Token kinds for each language, fence aliases, and the plain fallback. |
+| `FerryKit/Tests/FerryKitTests/MermaidThemeTests.swift` | Each theme's diagram colors. |
 | `FerryKit/Tests/FerryKitTests/ReadingScrollTests.swift` | Scroll offset for a heading and for the top, including the top and bottom clamps. |
 | `FerryKit/Tests/FerryKitTests/ThemeContrastTests.swift` | Contrast of each reading theme, including code tokens, and that fixed themes do not follow appearance. |
 | `FerryKit/Tests/FerryKitTests/LocalMarkdownFileTests.swift` | In-memory reads, rejected files, and inbox copies that are deleted. |
@@ -139,6 +148,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0012-reader-fixes.md` | Top inset, first-open theme, heading scroll, toolbar priority, and scroll to top. |
 | `docs/decisions/0013-theme-captured-at-open.md` | A document copies the saved theme once, when it opens. |
 | `docs/decisions/0014-code-blocks.md` | Syntax highlighting, token colors, and non-wrapping horizontally scrolling code blocks. |
+| `docs/decisions/0015-mermaid-diagrams.md` | Mermaid diagrams, full-screen zoom, and how the text view hosts and sizes a block. |
 | `scripts/release-mac.sh` | Archives, notarizes, staples, and zips the Mac app. Team ID and notary profile come from the environment. |
-| `README.md` | What the apps are, privacy, how to build and pair, the license, and the release checklist. |
+| `README.md` | What the apps are, privacy, how to build and pair, the license, third-party notices, and the release checklist. |
 | `LICENSE` | MIT license. Copyright holder Caleb. |

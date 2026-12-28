@@ -77,6 +77,8 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
     var jumpAnchor: HeadingAnchor?
     var jumpGeneration: Int
     var selectionActions: [SelectionMenuAction]
+    var diagrams: DiagramStore
+    var onOpenDiagram: (OpenedDiagram) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -120,6 +122,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
     func updateUIView(_ textView: FerryTextView, context: Context) {
         let coordinator = context.coordinator
         coordinator.actions = selectionActions
+        coordinator.onOpenDiagram = onOpenDiagram
         textView.textDragDelegate = coordinator
         textView.textDragInteraction?.isEnabled = false
         textView.onLayout = { [weak textView, weak coordinator] in
@@ -137,7 +140,8 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
         // string, would make this look like a later update and would drop the offset to zero.
         let firstDraw = coordinator.token == nil
         let wasPinned = firstDraw || coordinator.isPinned(textView)
-        if coordinator.token != token {
+        let redraws = coordinator.token != token
+        if redraws {
             let markdownChanged = coordinator.token?.markdown != markdown
             let captured = firstDraw ? nil : coordinator.visibleUTF16(in: textView)
             let capturedPlace = captured.flatMap { coordinator.outline.place(atUTF16: $0) }
@@ -158,6 +162,13 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             coordinator.token = token
             coordinator.suppress = false
         }
+        coordinator.showDiagrams(
+            from: diagrams,
+            theme: theme,
+            style: context.environment.colorScheme == .dark ? .dark : .light,
+            replaced: redraws,
+            in: textView
+        )
 
         coordinator.syncReading(
             topInset: verticalSafeArea.top,
@@ -183,6 +194,8 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
         /// A sheet dismissing on top of the text view can put the offset back.
         private var held: HeldPlace?
         private var heldCorrections = 0
+        var onOpenDiagram: ((OpenedDiagram) -> Void)?
+        private var diagramStyle: UIUserInterfaceStyle?
         private var unresolvedAttempts = 0
 
         func isPinned(_ textView: UITextView) -> Bool {
@@ -283,6 +296,97 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             }
         }
 
+        /// Asks for this document's diagrams in the colors on screen, and shows the ones already drawn.
+        func showDiagrams(
+            from store: DiagramStore,
+            theme: DocumentTheme,
+            style: UIUserInterfaceStyle,
+            replaced: Bool,
+            in textView: FerryTextView
+        ) {
+            guard replaced || diagramStyle != style else { return }
+            diagramStyle = style
+            let diagrams = Self.diagrams(in: textView)
+            for (attachment, _) in diagrams {
+                let request = DiagramRequest(source: attachment.source, theme: theme, style: style)
+                attachment.request = request
+                attachment.onOpen = { [weak self] drawing in
+                    self?.onOpenDiagram?(OpenedDiagram(
+                        drawing: drawing,
+                        canvas: attachment.canvas.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)),
+                        isDark: request.isDark
+                    ))
+                }
+            }
+            store.onFinish = { [weak self, weak store, weak textView] in
+                guard let self, let store, let textView else { return }
+                applyDiagrams(from: store, in: textView)
+            }
+            store.show(diagrams.compactMap(\.0.request))
+            applyDiagrams(from: store, in: textView)
+        }
+
+        /// Swaps in finished diagrams. A diagram above the reader changes height, so the line at the top
+        /// of the screen, or the heading that was asked for, is put back where it was.
+        private func applyDiagrams(from store: DiagramStore, in textView: FerryTextView) {
+            let ready = Self.diagrams(in: textView).compactMap { attachment, range in
+                attachment.request.flatMap(store.outcome).flatMap { attachment.take($0) ? range : nil }
+            }
+            guard !ready.isEmpty else { return }
+
+            var reading: (utf16: Int, contentY: CGFloat)?
+            if pending == nil {
+                if case .contentY(_, let target)? = held {
+                    pending = target
+                    held = nil
+                } else if held == nil, textView.bounds.height > 0 {
+                    let utf16 = visibleUTF16(in: textView)
+                    reading = contentY(atUTF16: utf16, in: textView).map { (utf16, $0) }
+                }
+            }
+            suppress = true
+            let storage = textView.textStorage
+            storage.beginEditing()
+            for range in ready {
+                storage.edited(.editedAttributes, range: range, changeInLength: 0)
+            }
+            storage.endEditing()
+            // Measured before anything asks where text is. Without this, TextKit can keep counting a
+            // swapped block as one empty line, and every position below it is short by the block's height.
+            if let last = ready.last, let manager = textView.textLayoutManager {
+                Self.layOut(through: NSMaxRange(last), in: manager)
+            }
+            if let reading, let moved = contentY(atUTF16: reading.utf16, in: textView) {
+                let delta = moved - reading.contentY
+                if abs(delta) > 0.5 {
+                    textView.contentOffset.y += delta
+                }
+            }
+            suppress = false
+            textView.setNeedsLayout()
+            #if DEBUG
+            let drawings = Self.diagrams(in: textView).map(\.0)
+            let number = DebugLaunchFixture.takeDiagramNumber { number in
+                guard number <= drawings.count, case .drawn = drawings[number - 1].state else { return false }
+                return true
+            }
+            if let number, case .drawn(let drawing) = drawings[number - 1].state {
+                drawings[number - 1].onOpen?(drawing)
+            }
+            #endif
+        }
+
+        private static func diagrams(in textView: UITextView) -> [(DiagramAttachment, NSRange)] {
+            var found: [(DiagramAttachment, NSRange)] = []
+            let storage = textView.textStorage
+            storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+                if let attachment = value as? DiagramAttachment {
+                    found.append((attachment, range))
+                }
+            }
+            return found
+        }
+
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
             held = nil
         }
@@ -336,10 +440,11 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             return defaultAction
         }
 
+        /// The first character below the top bar. The point is in content coordinates, like the text.
         func visibleUTF16(in textView: UITextView) -> Int {
             let point = CGPoint(
                 x: textView.textContainerInset.left + textView.textContainer.lineFragmentPadding,
-                y: textView.adjustedContentInset.top
+                y: textView.contentOffset.y + textView.adjustedContentInset.top
             )
             guard let position = textView.closestPosition(to: point) else { return 0 }
             return textView.offset(from: textView.beginningOfDocument, to: position)
@@ -385,7 +490,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             switch place {
             case .top:
                 contentY = nil
-            case .contentY(let y):
+            case .contentY(let y, _):
                 contentY = y
             }
             return readingContentOffsetY(
@@ -410,7 +515,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             case .utf16(let offset):
                 guard textView.contentSize.height > 0 else { return .unready }
                 guard let contentY = contentY(atUTF16: offset, in: textView) else { return .unready }
-                return .place(.contentY(contentY))
+                return .place(.contentY(contentY, pending))
             case .place(let place?):
                 guard let heading = outline.heading(for: place) else { return .place(.top) }
                 return resolved(.heading(heading.anchor), in: textView)
@@ -420,7 +525,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
                 guard let contentY = contentY(atUTF16: heading.utf16Location, in: textView) else {
                     return .unready
                 }
-                return .place(.contentY(contentY))
+                return .place(.contentY(contentY, pending))
             }
         }
 
@@ -448,10 +553,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
                   let location = content.location(content.documentRange.location, offsetBy: utf16) else {
                 return nil
             }
-            if let end = content.location(location, offsetBy: 1),
-               let range = NSTextRange(location: content.documentRange.location, end: end) {
-                layoutManager.ensureLayout(for: range)
-            }
+            Self.layOut(through: utf16 + 1, in: layoutManager)
             guard let fragment = layoutManager.textLayoutFragment(for: location) else { return nil }
             let state = fragment.state
             let ready = state == NSTextLayoutFragment.State.calculatedUsageBounds
@@ -460,6 +562,16 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             let frame = fragment.layoutFragmentFrame
             guard !frame.isNull, !frame.isInfinite, frame.width > 0 || frame.height > 0 else { return nil }
             return textView.textContainerInset.top + frame.minY
+        }
+
+        /// Lays out the document from its start to a UTF-16 offset. Text already laid out is not done again.
+        private static func layOut(through utf16: Int, in layoutManager: NSTextLayoutManager) {
+            guard let content = layoutManager.textContentManager,
+                  let end = content.location(content.documentRange.location, offsetBy: utf16),
+                  let range = NSTextRange(location: content.documentRange.location, end: end) else {
+                return
+            }
+            layoutManager.ensureLayout(for: range)
         }
 
         /// Caret rect converted into content coordinates. Used when the fragment is not ready.
@@ -496,9 +608,10 @@ extension ReadOnlyDocumentText.Coordinator {
     }
 
     /// A content position the reader asked to see. `.top` is the start of the document.
+    /// A position keeps what it was found from, so it can be found again when a diagram changes height.
     enum HeldPlace {
         case top
-        case contentY(CGFloat)
+        case contentY(CGFloat, PendingScroll)
     }
 
     struct DrawToken: Equatable {
@@ -529,19 +642,19 @@ final class FerryTextView: UITextView {
         deliveringLayout = false
     }
 
-    /// A drag on a code block scrolls the document. Selection of that block belongs to the block.
+    /// A drag on a code block or a diagram scrolls the document. Any other touch belongs to the block.
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if gestureRecognizer !== panGestureRecognizer, touchHitsCodeBlock(gestureRecognizer) {
+        if gestureRecognizer !== panGestureRecognizer, touchHitsHostedBlock(gestureRecognizer) {
             return false
         }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
-    private func touchHitsCodeBlock(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+    private func touchHitsHostedBlock(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         let hit = hitTest(gestureRecognizer.location(in: self), with: nil)
         var view = hit
         while let current = view, current !== self {
-            if current is CodeBlockContainerView { return true }
+            if current is HostedBlockView { return true }
             view = current.superview
         }
         return false
@@ -602,8 +715,8 @@ enum DocumentTextDrawing {
         }
         let result = NSMutableString()
         attributed.enumerateAttributes(in: range, options: []) { attributes, subrange, _ in
-            if let code = attributes[.attachment] as? CodeBlockAttachment {
-                result.append(code.source)
+            if let block = attributes[.attachment] as? HostedBlockAttachment {
+                result.append(block.source)
             } else {
                 result.append(attributed.attributedSubstring(from: subrange).string)
             }
@@ -626,7 +739,10 @@ enum DocumentTextDrawing {
             let style = styles[key] ?? paragraphStyle(key)
             styles[key] = style
             if let block = run[RenderedCodeBlockAttribute.self] {
-                let attachment = CodeBlockAttachment(block: block, theme: theme, role: presentation?.role ?? theme.codeStyle)
+                let role = presentation?.role ?? theme.codeStyle
+                let attachment = block.isMermaid
+                    ? DiagramAttachment(block: block, theme: theme, role: role)
+                    : CodeBlockAttachment(block: block, theme: theme, role: role)
                 let piece = NSMutableAttributedString(attachment: attachment)
                 let blockStyle = (style.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
                 blockStyle.lineBreakMode = .byClipping

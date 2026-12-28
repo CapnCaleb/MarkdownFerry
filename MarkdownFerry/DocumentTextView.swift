@@ -12,6 +12,8 @@ struct DocumentTextView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
     @State private var renderCache = MarkdownRenderCache()
+    @State private var diagrams = DiagramStore()
+    @State private var openedDiagram: OpenedDiagram?
     @State private var showingOutline = false
     @State private var queuedAnchor: HeadingAnchor?
     @State private var jumpAnchor: HeadingAnchor?
@@ -31,7 +33,9 @@ struct DocumentTextView: View {
                 verticalSafeArea: proxy.safeAreaInsets,
                 jumpAnchor: jumpAnchor,
                 jumpGeneration: jumpGeneration,
-                selectionActions: selectionActions
+                selectionActions: selectionActions,
+                diagrams: diagrams,
+                onOpenDiagram: { openedDiagram = $0 }
             )
             .ignoresSafeArea(edges: .vertical)
             .scrollEdgeEffectStyle(.automatic, for: .vertical)
@@ -65,6 +69,9 @@ struct DocumentTextView: View {
                 .accessibilityLabel("Scroll to Top")
             }
             .visibilityPriority(ReaderToolbarPriority.scrollToTop)
+        }
+        .fullScreenCover(item: $openedDiagram) { diagram in
+            DiagramZoomView(diagram: diagram)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {

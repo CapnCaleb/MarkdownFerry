@@ -1,50 +1,24 @@
 import UIKit
 import FerryKit
 
-/// One fenced or indented code block, drawn by a view the text view hosts.
+/// A block of the document drawn by a view the text view hosts: code, or a diagram.
 ///
 /// The attachment file is a single placeholder byte. The source stays on this object, in memory.
-final class CodeBlockAttachment: NSTextAttachment {
+class HostedBlockAttachment: NSTextAttachment {
     /// TextKit drops an undeclared identifier, and then it will not host the view.
     /// `public.data` is a system type. The contents are still one placeholder byte, not the source.
     static let fileType = "public.data"
 
+    /// What a copy of the document puts in place of the block.
     let source: String
-    let caption: String?
-    let codeFont: UIFont
-    let captionFont: UIFont
-    let lineCount: Int
-    let longestLineWidth: CGFloat
-    let blockHeight: CGFloat
-    /// Highlighted once, when the attachment is created. Scrolling does not tokenize again.
-    let laidOutText: NSAttributedString
-    fileprivate let codeBackground: UIColor
-    fileprivate let captionColor: UIColor
 
     private static let registerViewProvider: Void = {
-        NSTextAttachment.registerViewProviderClass(CodeBlockViewProvider.self, forFileType: fileType)
+        NSTextAttachment.registerViewProviderClass(HostedBlockViewProvider.self, forFileType: fileType)
     }()
 
-    init(block: RenderedCodeBlock, theme: DocumentTheme, role: DocumentTextStyle) {
+    init(source: String) {
         _ = Self.registerViewProvider
-        source = block.source
-        let caption = block.caption.flatMap { $0.isEmpty ? nil : $0 }
-        self.caption = caption
-        let codeFont = DocumentTextDrawing.monospacedFont(role: role)
-        let captionFont = UIFont.preferredFont(forTextStyle: .caption1)
-        self.codeFont = codeFont
-        self.captionFont = captionFont
-        lineCount = Self.lineCount(in: block.source)
-        longestLineWidth = Self.widestLine(in: block.source, font: codeFont)
-        blockHeight = Self.height(
-            lineCount: lineCount,
-            codeFont: codeFont,
-            captionFont: captionFont,
-            showsCaption: caption != nil
-        )
-        laidOutText = Self.highlighted(block, theme: theme, font: codeFont)
-        codeBackground = DocumentTextDrawing.uiColor(theme.codeBackground)
-        captionColor = DocumentTextDrawing.uiColor(theme.codeSyntax.color(for: .comment))
+        self.source = source
         super.init(data: nil, ofType: nil)
         allowsTextAttachmentView = true
         lineLayoutPadding = 0
@@ -66,7 +40,7 @@ final class CodeBlockAttachment: NSTextAttachment {
         location: any NSTextLocation,
         textContainer: NSTextContainer?
     ) -> NSTextAttachmentViewProvider? {
-        let provider = CodeBlockViewProvider(
+        let provider = HostedBlockViewProvider(
             textAttachment: self,
             parentView: parentView,
             textLayoutManager: textContainer?.textLayoutManager,
@@ -76,13 +50,87 @@ final class CodeBlockAttachment: NSTextAttachment {
         return provider
     }
 
-    /// Width is the line the document offered. The origin sits on the font baseline.
+    /// The block's size and its place on the baseline, for the line width the document offers.
     func layoutBounds(proposedWidth: CGFloat) -> CGRect {
+        .zero
+    }
+
+    func makeView() -> UIView {
+        UIView()
+    }
+}
+
+/// Marks a view that handles its own touches. The document's selection gestures leave it alone.
+class HostedBlockView: UIView {}
+
+/// Hosts the block's view and sizes it. TextKit asks for the bounds here because
+/// `tracksTextAttachmentViewBounds` is on. The answer is arithmetic, so it does not load the view.
+final class HostedBlockViewProvider: NSTextAttachmentViewProvider {
+    override func attachmentBounds(
+        for attributes: [NSAttributedString.Key: Any],
+        location: any NSTextLocation,
+        textContainer: NSTextContainer?,
+        proposedLineFragment: CGRect,
+        position: CGPoint
+    ) -> CGRect {
+        guard let block = textAttachment as? HostedBlockAttachment else { return .zero }
+        return block.layoutBounds(proposedWidth: proposedLineFragment.width - position.x)
+    }
+
+    override func loadView() {
+        guard let block = textAttachment as? HostedBlockAttachment else {
+            view = UIView()
+            return
+        }
+        view = block.makeView()
+    }
+}
+
+/// One fenced or indented code block.
+final class CodeBlockAttachment: HostedBlockAttachment {
+    let caption: String?
+    let codeFont: UIFont
+    let captionFont: UIFont
+    let lineCount: Int
+    let longestLineWidth: CGFloat
+    let blockHeight: CGFloat
+    /// Highlighted once, when the attachment is created. Scrolling does not tokenize again.
+    let laidOutText: NSAttributedString
+    fileprivate let codeBackground: UIColor
+    fileprivate let captionColor: UIColor
+
+    init(block: RenderedCodeBlock, theme: DocumentTheme, role: DocumentTextStyle) {
+        let caption = block.caption.flatMap { $0.isEmpty ? nil : $0 }
+        self.caption = caption
+        let codeFont = DocumentTextDrawing.monospacedFont(role: role)
+        let captionFont = UIFont.preferredFont(forTextStyle: .caption1)
+        self.codeFont = codeFont
+        self.captionFont = captionFont
+        lineCount = Self.lineCount(in: block.source)
+        longestLineWidth = Self.widestLine(in: block.source, font: codeFont)
+        blockHeight = Self.height(
+            lineCount: lineCount,
+            codeFont: codeFont,
+            captionFont: captionFont,
+            showsCaption: caption != nil
+        )
+        laidOutText = Self.highlighted(block, theme: theme, font: codeFont)
+        codeBackground = DocumentTextDrawing.uiColor(theme.codeBackground)
+        captionColor = DocumentTextDrawing.uiColor(theme.codeSyntax.color(for: .comment))
+        super.init(source: block.source)
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Width is the line the document offered. The origin sits on the font baseline.
+    override func layoutBounds(proposedWidth: CGFloat) -> CGRect {
         let width = proposedWidth > 0 ? proposedWidth : 1
         return CGRect(x: 0, y: codeFont.descender, width: width, height: blockHeight)
     }
 
-    fileprivate func makeView() -> CodeBlockContainerView {
+    override func makeView() -> UIView {
         CodeBlockContainerView(attachment: self)
     }
 
@@ -162,31 +210,8 @@ final class CodeBlockAttachment: NSTextAttachment {
     }
 }
 
-/// Hosts the block's view and sizes it. TextKit asks for the bounds here because
-/// `tracksTextAttachmentViewBounds` is on. The answer is arithmetic, so it does not load the view.
-final class CodeBlockViewProvider: NSTextAttachmentViewProvider {
-    override func attachmentBounds(
-        for attributes: [NSAttributedString.Key: Any],
-        location: any NSTextLocation,
-        textContainer: NSTextContainer?,
-        proposedLineFragment: CGRect,
-        position: CGPoint
-    ) -> CGRect {
-        guard let code = textAttachment as? CodeBlockAttachment else { return .zero }
-        return code.layoutBounds(proposedWidth: proposedLineFragment.width - position.x)
-    }
-
-    override func loadView() {
-        guard let code = textAttachment as? CodeBlockAttachment else {
-            view = UIView()
-            return
-        }
-        view = code.makeView()
-    }
-}
-
 /// Caption plus a horizontal scroller. The code text view itself does not scroll, so a vertical drag can reach the document.
-final class CodeBlockContainerView: UIView, UITextViewDelegate, UITextDragDelegate {
+final class CodeBlockContainerView: HostedBlockView, UITextViewDelegate, UITextDragDelegate {
     let scrollView: CodeBlockScrollView
     let textView: CodeBlockTextView
     private let captionLabel: UILabel?
