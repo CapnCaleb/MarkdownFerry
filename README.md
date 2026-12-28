@@ -52,8 +52,13 @@ MarkdownFerry is released under the MIT license. The copyright holder is Caleb. 
 ## Third-party notices
 
 - **swift-markdown** and **swift-cmark**, linked by both apps. swift-markdown is Apache 2.0 with a Runtime Library Exception. swift-cmark is BSD-2-Clause, with some parts under other permissive terms in its `COPYING` file.
-- **mermaid.js 12.4.1**, bundled unmodified in the iPhone and iPad app. MIT license, copyright (c) 2014 - 2022 Knut Sveidqvist. The full text is in `MarkdownFerry/Mermaid/mermaid-LICENSE.txt` and ships inside the app. Source: <https://github.com/mermaid-js/mermaid>.
-- `mermaid.min.js` contains other libraries, under their own licenses: DOMPurify (Apache 2.0 or MPL 2.0), D3 (ISC), d3-sankey (BSD-3-Clause), Chevrotain (Apache 2.0), elkjs (EPL 2.0, source at <https://github.com/kieler/elkjs>), and KaTeX, Cytoscape, dagre-d3-es, Day.js, Langium, Marked, Rough.js, and Stylis (MIT), among others.
+- **mermaid.js 11.17.2**, bundled unmodified in the iPhone and iPad app. MIT license, copyright (c) 2014 - 2022 Knut Sveidqvist. The full text is in `MarkdownFerry/Mermaid/mermaid-LICENSE.txt` and ships inside the app. Source: <https://github.com/mermaid-js/mermaid>.
+- `mermaid.min.js` contains other libraries, under their own licenses:
+  - MIT: Cytoscape with its cose-bilkent and fcose layouts (cose-base, layout-base), dagre-d3-es, Day.js, es-toolkit, fastdom, Iconify utils, js-yaml, KaTeX, khroma, Langium with Microsoft's vscode-jsonrpc and vscode-languageserver, Lodash, Marked, Rough.js, sanitize-url, Stylis, ts-dedent, uuid, and venn.js.
+  - ISC: D3 and internmap. A few D3 modules (d3-ease, and the older d3-array, d3-path, and d3-shape that d3-sankey uses) are BSD-3-Clause.
+  - BSD-3-Clause: d3-sankey.
+  - Apache 2.0: Chevrotain.
+  - Apache 2.0 or MPL 2.0, at the user's choice: DOMPurify. MarkdownFerry uses it under Apache 2.0.
 
 The way diagrams are drawn was informed by [MarkEdit](https://github.com/MarkEdit-app/MarkEdit) and its preview extension (MIT). None of their code is included.
 
