@@ -82,6 +82,12 @@ final class ServerDevices {
         reload()
     }
 
+    /// What to call a device in a list of what it sent.
+    func label(for peer: FerryDeviceID) -> String {
+        guard let device = trusted.first(where: { $0.id == peer }), device.showsName else { return "a paired device" }
+        return device.name
+    }
+
     private func reload() {
         guard let pairing else {
             trusted = []

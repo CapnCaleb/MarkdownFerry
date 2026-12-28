@@ -3,9 +3,11 @@ import SwiftUI
 /// Sizes for the server window. The menu bar panel and the normal window share them.
 enum ServerLayout {
     static let minimumWidth: CGFloat = 320
-    static let minimumHeight: CGFloat = 420
+    static let minimumHeight: CGFloat = 560
     static let width: CGFloat = 360
-    static let height: CGFloat = 520
+    static let height: CGFloat = 680
+    /// Room for three received reviews. The rest scroll.
+    static let reviewsHeight: CGFloat = 170
     static let documentsPreviewHeight: CGFloat = 240
     static let padding: CGFloat = 16
     static let sectionSpacing: CGFloat = 12
@@ -19,11 +21,18 @@ enum ServerWindow {
 
 @main
 struct MarkdownFerryServerApp: App {
+    #if DEBUG
+    @State private var session = DebugServerFixture.makeSession()
+    #else
     @State private var session = ServerSession()
+    #endif
 
     var body: some Scene {
         Window("MarkdownFerry", id: ServerWindow.id) {
             ServerWindowView(session: session)
+                #if DEBUG
+                .onAppear { DebugServerFixture.start(session) }
+                #endif
         }
         .defaultLaunchBehavior(.presented)
         .defaultSize(width: ServerLayout.width, height: ServerLayout.height)

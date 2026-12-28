@@ -5,8 +5,8 @@ import FerryKit
 
 /// Runs this Mac as a server: pairing, discovery, and the document session on each connection.
 ///
-/// An admitted connection stays open. The document server reads hello, list, and fetch on it,
-/// and pushes changed and removed notices later. The listener restarts after a pair or an
+/// An admitted connection stays open. The document server reads hello, list, fetch, and a
+/// finished review on it, and pushes changed and removed notices later. The listener restarts after a pair or an
 /// unpair so the new key set is copied in. Restarting the listener does not close connections
 /// that are already open; unpair closes that one peer itself.
 @MainActor
@@ -14,6 +14,7 @@ import FerryKit
 final class ServerSession {
     let documents: ServerDocuments
     let devices: ServerDevices
+    let reviews: ServerReviews
 
     @ObservationIgnored private let documentServer: FerryDocumentServer
     @ObservationIgnored private var advertiser: FerryAdvertiser?
@@ -22,14 +23,15 @@ final class ServerSession {
     nonisolated private let handshakes = HandshakeBox()
 
     /// `advertise` is false for a session that should not publish Bonjour, including previews.
-    init(advertise: Bool = true) {
+    init(advertise: Bool = true, keys: any PairingKeyStore = KeychainPairingKeyStore()) {
         let registry = VendedDocumentRegistry()
+        reviews = ServerReviews()
         documents = ServerDocuments(registry: registry)
         documentServer = FerryDocumentServer(registry: registry)
 
         let stored: FerryPairing?
         do {
-            stored = try FerryPairing(store: KeychainPairingKeyStore())
+            stored = try FerryPairing(store: keys)
         } catch {
             stored = nil
         }
@@ -45,6 +47,11 @@ final class ServerSession {
             documentServer.onHello = { [weak self] peer, name in
                 self?.devices.remember(name, for: peer)
             }
+            documentServer.onReview = { [weak self] peer, review in
+                guard let self else { return false }
+                return await reviews.receive(review, from: devices.label(for: peer))
+            }
+            reviews.onArrival = ReviewArrivalNotice.post
             if advertise {
                 publish(pairing: stored, devices: devices)
             }
@@ -59,6 +66,7 @@ final class ServerSession {
         return ServerSession(
             documents: ServerDocuments(registry: registry),
             devices: .unavailable(),
+            reviews: ServerReviews(),
             documentServer: FerryDocumentServer(registry: registry),
             pairing: nil
         )
@@ -67,11 +75,13 @@ final class ServerSession {
     private init(
         documents: ServerDocuments,
         devices: ServerDevices,
+        reviews: ServerReviews,
         documentServer: FerryDocumentServer,
         pairing: FerryPairing?
     ) {
         self.documents = documents
         self.devices = devices
+        self.reviews = reviews
         self.documentServer = documentServer
         self.pairing = pairing
         advertiser = nil

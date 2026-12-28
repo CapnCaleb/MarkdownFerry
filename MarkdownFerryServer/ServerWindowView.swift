@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The server window. It lists vended files and trusted devices. It does not render markdown.
+/// The server window. It lists vended files, received reviews, and trusted devices. It does not render markdown.
 struct ServerWindowView: View {
     var session: ServerSession
 
@@ -8,6 +8,8 @@ struct ServerWindowView: View {
         VStack(spacing: 0) {
             ServerDocumentsView(documents: session.documents)
                 .frame(maxHeight: .infinity)
+            Divider()
+            ServerReviewsView(reviews: session.reviews)
             Divider()
             ServerDevicesView(devices: session.devices)
         }
