@@ -59,6 +59,50 @@ func aDiagramIsDrawnOnceAndABrokenOneFails() async throws {
     #expect(try hasInk(image))
 }
 
+/// ELK is not in the bundled mermaid. A source that asks for it gets the default layout, or the fallback.
+@Test
+@MainActor
+func aDiagramThatAsksForELKStillFinishes() async throws {
+    let url = try #require(Bundle.main.url(forResource: "mermaid.min", withExtension: "js"))
+    let script = try String(contentsOf: url, encoding: .utf8)
+    #expect(!script.localizedCaseInsensitiveContains("org.eclipse.elk"))
+    #expect(!script.localizedCaseInsensitiveContains("elkjs"))
+
+    let plain = request(flowchart)
+    let elkConfig = "---\nconfig:\n  layout: elk\n---\n"
+    let flowcharts = [
+        request(elkConfig + flowchart),
+        request("%%{init: {'layout': 'elk.stress'}}%%\n" + flowchart),
+        request("%%{init: {'flowchart': {'defaultRenderer': 'elk'}}}%%\n" + flowchart),
+        request(flowchart.replacing("flowchart TD", with: "flowchart-elk TD")),
+    ]
+    // Mermaid has no default to fall back to for a state diagram, so this one is shown as its source.
+    let state = request(elkConfig + "stateDiagram-v2\n    [*] --> Paired")
+    let store = DiagramStore()
+    await finish(store, [plain] + flowcharts + [state, request(flowchart, theme: .paper)])
+
+    guard case .drawn(let expected)? = store.outcome(for: plain) else {
+        Issue.record("The flowchart was not drawn")
+        return
+    }
+    for flowchart in flowcharts {
+        guard case .drawn(let drawing)? = store.outcome(for: flowchart) else {
+            Issue.record("Not drawn: \(flowchart.source)")
+            continue
+        }
+        #expect(drawing.size == expected.size)
+    }
+    guard case .failed? = store.outcome(for: state) else {
+        Issue.record("The state diagram must fall back to its source")
+        return
+    }
+    // The page still answers after a failure.
+    guard case .drawn? = store.outcome(for: request(flowchart, theme: .paper)) else {
+        Issue.record("The diagram after the failure was not drawn")
+        return
+    }
+}
+
 @Test
 @MainActor
 func aDiagramStoreReleasesWhileItIsDrawing() async {
