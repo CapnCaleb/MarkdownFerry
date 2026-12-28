@@ -11,7 +11,7 @@ import notify
 /// `notifyutil -p com.caleb.markdownferry.server.capture` is run. Nothing is polled. The sandbox keeps other
 /// processes out of the app's container, which is why neither one is a path.
 ///
-/// `-MFMemoryKeys <device id>` keeps pairing keys in memory, for a server with that id. The keychain refuses a build that has no provisioning profile.
+/// `-MFMemoryKeys <device id>` keeps pairing keys in memory, for a server with that id that leaves this Mac's real pairings alone.
 enum DebugServerFixture {
     private static let captureNotification = "com.caleb.markdownferry.server.capture"
     private static var token: Int32 = 0

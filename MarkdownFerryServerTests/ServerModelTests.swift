@@ -45,7 +45,7 @@ func serverDevicesRelease() {
 func serverSessionReleasesWithoutAdvertising() {
     weak var weakSession: ServerSession?
     do {
-        let session = ServerSession(advertise: false)
+        let session = ServerSession(advertise: false, keys: ServerMemoryKeyStore())
         weakSession = session
         #expect(session.documents.documents.isEmpty)
     }
