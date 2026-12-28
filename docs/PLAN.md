@@ -2,13 +2,13 @@
 
 ## What it is
 - **Mac app (server only):** a menu bar item you drag `.md` files onto. Its window just lists the docs being vended, each with a quick remove. It holds any number of docs and hands the latest copy of each to paired devices on request. It reads the file fresh on every request, so edits on disk are picked up without reimporting. It never renders markdown. Signed with Developer ID and notarized, not on the App Store.
-- **iOS/iPadOS app (viewer):** finds the Mac on the local network, pairs once with a passcode, lists the Mac's docs, and opens each one in memory only. It can also open local files under the same rules. History lists file names by computer. Multi-window, header outline navigation, a few themes. Free and open source.
+- **iOS/iPadOS app (viewer):** finds the Mac on the local network, pairs once with a passcode, lists the Mac's docs, and opens each one in memory only. It can also open local files under the same rules. History lists file names by computer. Clips and notes make a review that goes back to the Mac. Multi-window, header outline navigation, a few themes. Free and open source.
 
 ## Ground rules (project rules win over general preferences)
-- Docs live only in memory. Document text is not written to disk, a cache, SwiftData, or state restoration. Background and foreground keep the doc; a force-quit or memory eviction loses it. History is the exception: file names, computer names, and open dates only.
-- Not meant to be truly secure, just a good citizen: pairing passcode once, trust remembered in the Keychain on both sides, no export or share sheet, app-switcher snapshot hidden. Screenshots and text selection and copy are allowed.
+- Docs, clips, and notes live only in memory on iOS and iPadOS. Document text is not written to disk, a cache, SwiftData, or state restoration. Background and foreground keep the doc; a force-quit or memory eviction loses it. History is the exception: file names, computer names, and open dates only.
+- Not meant to be truly secure, just a good citizen: pairing passcode once, trust remembered in the Keychain on both sides, no export or share sheet for the document, app-switcher snapshot hidden. Screenshots and text selection are allowed. There is no Copy. A review leaves the device only when it is sent.
 - Theme: the last pick is saved in UserDefaults and applies to docs opened after that; already-open docs keep their own theme.
-- Renderer: system text rendering with real partial text selection and copy, built so a future "clip this text and send it to an agent" action can hang off the selection menu. Apple's `swift-markdown` parses the doc and gives the header outline. ZeroKit is dropped; it should never hold the app back.
+- Renderer: system text rendering with real partial text selection. Clip hangs off the selection menu. Apple's `swift-markdown` parses the doc and gives the header outline. ZeroKit is dropped; it should never hold the app back.
 - From Caleb's preferences: newest APIs (iOS/macOS 27), SwiftUI first, `@Observable` with one source of truth, logic in a local Swift package with thin app targets, `docs/ownership.md` kept current, typed throws at public boundaries, Swift Testing, lifetime tests for every screen model, no magic numbers or runtime measuring, 0% CPU at idle, 0 warnings.
 - Agents work on a named branch per step and never commit to main. Each step ends with a clean `xcodebuild` build and test run.
 
@@ -19,7 +19,7 @@
 
 ## Steps (one headless agent run each)
 
-All ten steps are done.
+The first ten steps are done. Later follow-ups are recorded in decisions 0011 to 0017.
 
 1. **Scaffold.** Done. Workspace, the two app targets, the `FerryKit` package with test target, `docs/ownership.md`, `docs/decisions/`. Both apps build and launch to an empty screen.
 2. **Protocol.** Done. Message types (hello, list docs, fetch doc, doc changed), length-prefixed framing over Network.framework, doc identity plus content hash for versions. Unit tests over an in-process loopback.
@@ -32,5 +32,6 @@ All ten steps are done.
 9. **Finish.** Done. Lifetime tests, idle CPU check, Instruments allocations pass, notarization script for the Mac app, README. See `docs/decisions/0009-finish.md`.
 10. **History and on-device file opening.** Done. The viewer opens on History. A plus button picks a markdown file and reads it into memory. Opened names are listed by computer, newest first, with a filter. Only the file name, the computer name, and the date are stored. See `docs/decisions/0010-history.md`.
 
-## Later
-- Clip selected text and send it back to an agent.
+## After the first ten
+
+15. **Review mode.** Done. Clip replaces Copy. Each document window has a review of clips and notes. It goes back to the document's Mac over the paired connection, or through the share sheet for a local file. The Mac saves it in Documents and lists it. See `docs/decisions/0018-review-mode.md`, `0019-review-message.md`, and `0020-received-reviews.md`.

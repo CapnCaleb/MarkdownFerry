@@ -1,6 +1,6 @@
 # MarkdownFerry
 
-MarkdownFerry is two apps. The Mac app sits in the menu bar. Drag a markdown or plain-text file onto its window and it vends that file to a paired iPhone or iPad. The viewer finds the Mac on the local network and lists those files. On iPhone a document opens inside the app. On iPad it opens in its own window. History lists the names of files you have opened, under the computer they came from. The text stays in memory. The Mac app never renders markdown.
+MarkdownFerry is two apps. The Mac app sits in the menu bar. Drag a markdown or plain-text file onto its window and it vends that file to a paired iPhone or iPad. The viewer finds the Mac on the local network and lists those files. On iPhone a document opens inside the app. On iPad it opens in its own window. History lists the names of files you have opened, under the computer they came from. The text stays in memory. Clip passages as you read, add notes, and send the review back to the Mac as a markdown file. The Mac app never renders markdown.
 
 The Mac app is signed with a Developer ID and notarized. It is not on the App Store. The iPhone and iPad app is free and open source.
 
@@ -12,9 +12,23 @@ The viewer keeps a history of what you opened: the file name, the computer name,
 
 Pair once with the six-digit code on the Mac. Both sides remember a long-term key in the Keychain on that device. Later connections use the key and do not ask again. Unpair on either side forgets that key.
 
-While a document window is inactive or in the background, that window covers the page and clears the title, so the app switcher does not show the text. Screenshots of an active window are not blocked. You can select text and copy it. Copy stays on this device. There is no share sheet and no drag-out of the document.
+While a document window is inactive or in the background, that window covers the page and clears the title, so the app switcher does not show the text. Screenshots of an active window are not blocked. You can select text and clip it into a review. There is no Copy, no share sheet for the document, and no drag-out of it.
+
+A review is your clips and notes. It is in memory on the iPhone or iPad, like the document, and a force-quit drops it. It leaves the device only when you send it: to the Mac the document came from, over the paired connection, or through the share sheet for a file opened on the device. The Mac saves it as a file.
 
 This is meant to be a good citizen, not a high-security vault.
+
+## Reviews
+
+Select text in a document or a code block and choose Clip. The Review button in the toolbar shows how many items the review has. Open it to add a note to a clip, add a note on its own, swipe to delete, or reorder with Edit.
+
+For a document from a Mac, Send returns the review to that Mac. It is cleared once the Mac has saved it. If the Mac cannot be reached, the review stays and you can send it again. For a file opened on the device, the button is the system share sheet.
+
+The Mac saves each review in `~/Documents/MarkdownFerry Reviews/` and lists the ones received since it was opened. Drag a row out as a `.md` file, or use its menu to save a copy to Downloads or the Desktop, show it in Finder, or remove it from the list. Removing a row keeps the file. macOS may ask once for access to Documents.
+
+The file names the document and its version, and gives every item an id, so an agent can answer each one. The format is in `docs/decisions/0018-review-mode.md`.
+
+Both apps have to be updated together. A viewer and a Mac app on different protocol versions refuse to connect.
 
 ## Diagrams
 
@@ -41,7 +55,7 @@ The first time each app looks at the local network, the system asks for permissi
 2. Drag `.md`, `.markdown`, `.txt`, or `.text` files onto that window, or use Add. Each row can be removed. The app reads the file again on every request, so a save on disk is what the phone sees next.
 3. Launch MarkdownFerry on the iPhone or iPad. It opens on History. The Macs tab lists Macs on the network. Select one and type the code.
 4. Open a document from the Mac. On iPhone it fills the app. On iPad it gets its own window. Its name is added under that Mac on History. Open it again and the viewer fetches the latest copy. Pull to refresh the Mac's list, or bring the library back to the foreground. History keeps one row per file name on that Mac, newest first.
-5. The plus button on History opens a markdown or plain-text file on this device. It is read into memory. On iPhone it fills the app, and the close button dismisses it. On iPad it opens in its own window. The name is listed under On This iPhone or On This iPad. Open In does the same, including when Files launches the app. The viewer does not keep a bookmark. The reader toolbar has the heading list, the theme, and scroll to top. The heading list stays visible the longest. Theme and scroll to top move into the overflow menu when the bar is short. Reload appears there when the Mac has a newer copy.
+5. The plus button on History opens a markdown or plain-text file on this device. It is read into memory. On iPhone it fills the app, and the close button dismisses it. On iPad it opens in its own window. The name is listed under On This iPhone or On This iPad. Open In does the same, including when Files launches the app. The viewer does not keep a bookmark. The reader toolbar has Review, the heading list, the theme, and scroll to top. Review stays visible the longest, then the heading list. Theme and scroll to top move into the overflow menu when the bar is short. Reload appears there when the Mac has a newer copy.
 6. Filter History to one computer from the toolbar. Swipe a name to remove it, or clear the list. That removes names only.
 7. Unpair from the phone's library or from the Mac's trusted-device list. The next connection needs a new code.
 

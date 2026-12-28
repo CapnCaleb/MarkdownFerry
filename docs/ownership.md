@@ -9,7 +9,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry/MarkdownFerryApp.swift` | Viewer scenes: the root window, and one window per opened document. External events go to the root. Links FerryKit. The shared URL cache does not write to disk. |
 | `MarkdownFerry/ViewerRootView.swift` | The viewer's root: History and Macs, the file picker, Open In, and the in-app document cover. |
 | `MarkdownFerry/DocumentOpener.swift` | Chooses a new window or this scene for an open, and holds the document shown in this scene. |
-| `MarkdownFerry/ViewerSession.swift` | Browse, pairing, per-Mac libraries, history recording, and the in-memory map of open documents, including a local file's text. An in-app document is dropped from the map when it is closed. |
+| `MarkdownFerry/ViewerSession.swift` | Browse, pairing, per-Mac libraries, history recording, and the in-memory maps of open documents and their reviews, including a local file's text. An in-app document is dropped from the maps when it is closed. |
 | `MarkdownFerry/ViewerDeviceName.swift` | The name this install sends in hello. |
 | `MarkdownFerry/ViewerLayout.swift` | Spacing shared by the viewer screens. |
 | `MarkdownFerry/HistoryModel.swift` | Screen model for history: the filter, this device's section name, and the store. |
@@ -19,18 +19,22 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry/MacLibraryView.swift` | One Mac's documents, passcode prompt, and unpair. |
 | `MarkdownFerry/PasscodeEntryView.swift` | The six-digit code the Mac is showing. |
 | `MarkdownFerry/DocumentWindowID.swift` | Window identifier. It is not the document text. |
-| `MarkdownFerry/DocumentWindowModel.swift` | Screen model for one document window: fetch, a file already in memory, reload offer, the gone state, and the theme captured at open. |
-| `MarkdownFerry/DocumentWindowView.swift` | One document's chrome, in a window or filling the scene: title, theme, reload, close when it fills the scene, the gone state, the app-switcher cover, and the trailing toolbar priorities. |
+| `MarkdownFerry/DocumentWindowModel.swift` | Screen model for one document window: fetch, a file already in memory, its review, reload offer, the gone state, and the theme captured at open. |
+| `MarkdownFerry/DocumentWindowView.swift` | One document's chrome, in a window or filling the scene: title, Review and its count, the clip confirmation, theme, reload, close when it fills the scene, the gone state, the app-switcher cover, and the trailing toolbar priorities. |
+| `MarkdownFerry/ReviewModel.swift` | Screen model for one window's review: clips, notes, order, and sending it to the Mac. |
+| `MarkdownFerry/ReviewView.swift` | The review sheet: items, notes, edit mode, discard, send, and its own app-switcher cover. |
+| `MarkdownFerry/SharedReview.swift` | A local document's review as in-memory markdown for the share sheet. |
 | `MarkdownFerry/ReadingThemePreference.swift` | Device-local last reading theme. UserDefaults stores the identifier only. |
 | `MarkdownFerry/DocumentTextView.swift` | Document body: rendered markdown, the heading list, scroll to top, and jump requests. |
-| `MarkdownFerry/ReadOnlyDocumentText.swift` | Read-only TextKit 2 text view, theme drawing, the top content inset, scroll placement, swapping in finished diagrams, and the selection menu. A code block or a diagram in a copy is its source. Copy stays on this device. Share and drag-out do not. |
+| `MarkdownFerry/ReadOnlyDocumentText.swift` | Read-only TextKit 2 text view, theme drawing, the top content inset, scroll placement, swapping in finished diagrams, and turning a selection into quotes. No Copy, Share, or drag-out. |
+| `MarkdownFerry/SelectionMenu.swift` | The selection menu in prose and code: Clip first, the system's suggestions, no Copy or Share. |
 | `MarkdownFerry/CodeBlockAttachment.swift` | How the text view hosts and sizes any block, and one code block as a non-wrapping, horizontally scrolling text view. Highlight colors are applied when the attachment is created. |
 | `MarkdownFerry/DiagramAttachment.swift` | One mermaid fence in the document: placeholder, fitted preview, or its source when it cannot be drawn. |
 | `MarkdownFerry/DiagramStore.swift` | One open document's drawings, in memory. Draws each source once per set of colors and releases the web view when idle. |
 | `MarkdownFerry/MermaidRenderer.swift` | Runs the bundled mermaid.js in an off-screen web view with no network, and turns the result into a vector page. |
 | `MarkdownFerry/DiagramZoomView.swift` | One diagram full screen: pinch, drag, double-tap, and close. |
 | `MarkdownFerry/Mermaid/` | mermaid.min.js 13.0.0, unmodified, without the ELK layout engine, and its license. |
-| `MarkdownFerry/DebugLaunchFixture.swift` | Debug builds only. Launch arguments that open a file in the reader with a theme, a heading, and a diagram, for screenshots. |
+| `MarkdownFerry/DebugLaunchFixture.swift` | Debug builds only. Launch arguments that open a file in the reader with a theme, a heading, and a diagram, for screenshots, and that list a server at a loopback port. |
 | `MarkdownFerry/Assets.xcassets` | Viewer asset catalog. |
 
 ## MarkdownFerryServer (macOS menu bar)
@@ -38,24 +42,31 @@ Each file has one owner and one job. Change a file only to do that job.
 | File | Job |
 | --- | --- |
 | `MarkdownFerryServer/MarkdownFerryServerApp.swift` | Menu bar window, hidden Dock icon, and the server window scene. |
-| `MarkdownFerryServer/ServerWindowView.swift` | Server window: vended files, trusted devices, and the drop target. Renders no markdown. |
+| `MarkdownFerryServer/ServerWindowView.swift` | Server window: vended files, received reviews, trusted devices, and the drop target. Renders no markdown. |
 | `MarkdownFerryServer/ServerDocumentsView.swift` | Vended-file list, remove controls, and the import button. |
 | `MarkdownFerryServer/ServerDevicesView.swift` | Current passcode and the trusted-device list with unpair. Shows a hello name when it has one. |
 | `MarkdownFerryServer/ServerDocuments.swift` | Screen model for the vended-file list. Bookmarks stay in memory. |
 | `MarkdownFerryServer/ServerDevices.swift` | Screen model for the passcode and trusted devices, named from hello. |
-| `MarkdownFerryServer/ServerSession.swift` | Pairing, Bonjour, and document sessions. Admitted connections stay open. A handshake does not keep the session alive. |
+| `MarkdownFerryServer/ServerReviews.swift` | Screen model for the reviews received since launch, and the file a row drags out. |
+| `MarkdownFerryServer/ServerReviewsView.swift` | Received-review rows, drag-out, and the save, reveal, and remove menu. |
+| `MarkdownFerryServer/ReviewArrivalNotice.swift` | The quiet notification for a received review. |
+| `MarkdownFerryServer/DebugServerFixture.swift` | Debug builds only. A vended document, in-memory pairing keys, and a picture of the window, from launch arguments. |
+| `MarkdownFerryServer/ServerSession.swift` | Pairing, Bonjour, document sessions, and handing a received review to its model. Admitted connections stay open. A handshake does not keep the session alive. |
 | `MarkdownFerryServer/VendedFileRules.swift` | Which files can be vended, and how a row names them. |
 | `MarkdownFerryServer/Assets.xcassets` | Server asset catalog. |
 | `MarkdownFerryServerTests/ServerModelTests.swift` | Lifetime tests for the three screen models, and file-kind checks. |
+| `MarkdownFerryServerTests/ServerReviewsTests.swift` | Receiving, saving, copying, removing, and dragging a review, and the model's lifetime. |
 
 ## MarkdownFerryTests
 
 | File | Job |
 | --- | --- |
 | `MarkdownFerryTests/ViewerModelTests.swift` | Lifetime tests for the viewer screen models, the in-memory window rules, local files, per-window themes, history, and which scene an open uses. |
+| `MarkdownFerryTests/SelectionMenuTests.swift` | Clip in prose and code, no Copy, and the quotes a selection becomes. |
+| `MarkdownFerryTests/ReviewModelTests.swift` | Review items, notes, order, delivery, failure, and the model's lifetime. |
 | `MarkdownFerryTests/HostedReader.swift` | Puts the reader in an iPhone-sized window for the layout tests. |
 | `MarkdownFerryTests/DiagramTests.swift` | Diagrams drawn once, the fallback, sources that ask for ELK, each diagram type from the one file, colors, no network, release, reading position, and zoom. |
-| `MarkdownFerryTests/CodeBlockLayoutTests.swift` | A long code line stays one line, copying a block includes its source, and the reader hosts each block at its full height with the text below it. |
+| `MarkdownFerryTests/CodeBlockLayoutTests.swift` | A long code line stays one line, and the reader hosts each block at its full height with the text below it. |
 
 ## FerryKit
 
@@ -77,7 +88,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/FerryDeviceName.swift` | Trims the device name hello carries. |
 | `FerryKit/Sources/FerryKit/PairingKeyStore.swift` | Keychain protocol and the this-device-only generic-password store. |
 | `FerryKit/Sources/FerryKit/PairingTranscript.swift` | Bytes of one passcode pairing exchange. |
-| `FerryKit/Sources/FerryKit/FerryPairing.swift` | Passcode, TLS pre-shared keys, trust, device name, and unpair. |
+| `FerryKit/Sources/FerryKit/FerryPairing.swift` | Passcode, TLS pre-shared keys without session resumption, trust, device name, and unpair. |
 | `FerryKit/Sources/FerryKit/FerryAdvertiser.swift` | Advertises the Mac and accepts connections. Cancels the listener when released. |
 | `FerryKit/Sources/FerryKit/FerryBrowser.swift` | Browses for Macs and reads their device ids. Cancels the browser when released. |
 | `FerryKit/Sources/FerryKit/VendedFileSource.swift` | Read and watch seam for one vended file. |
@@ -93,9 +104,13 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/LocalMarkdownFile.swift` | One-shot read of a markdown file into memory. No bookmark. An inbox copy is deleted. |
 | `FerryKit/Sources/FerryKit/OpenHistory.swift` | Opened names: one row per computer and file name, newest first, and filtering. |
 | `FerryKit/Sources/FerryKit/OpenHistoryStore.swift` | Reads and writes the history file. The file is names and dates only. |
-| `FerryKit/Sources/FerryKit/FerryDocumentServer.swift` | Hello, list, fetch, and added, changed, and removed notices on an admitted connection. Releasing it closes those connections. |
-| `FerryKit/Sources/FerryKit/FerryDocumentClient.swift` | Viewer side of one admitted connection: hello, list, fetch, and notices. Releasing it closes the connection. |
-| `FerryKit/Sources/FerryKit/FerryMacLink.swift` | One viewer connection to one Mac: passcode or stored key, then the document list. |
+| `FerryKit/Sources/FerryKit/FerryDocumentServer.swift` | Hello, list, fetch, received reviews, and added, changed, and removed notices on an admitted connection. Releasing it closes those connections. |
+| `FerryKit/Sources/FerryKit/FerryDocumentClient.swift` | Viewer side of one admitted connection: hello, list, fetch, sending a review, and notices. Releasing it closes the connection. |
+| `FerryKit/Sources/FerryKit/FerryMacLink.swift` | One viewer connection to one Mac: passcode or stored key, then the document list, and a review sent with one silent reconnect. |
+| `FerryKit/Sources/FerryKit/Review.swift` | A review, its items, and their quotes and ids. |
+| `FerryKit/Sources/FerryKit/ReviewDraft.swift` | The review being written: add, note, move, remove, and what is left after a send. |
+| `FerryKit/Sources/FerryKit/ReviewMarkdown.swift` | The review as markdown, and its file name. |
+| `FerryKit/Sources/FerryKit/ReviewFolder.swift` | macOS. Saves a review in the reviews folder and copies it elsewhere without replacing a file. |
 | `FerryKit/Tests/FerryKitTests/FerryKitTests.swift` | Proves the package tests run. |
 | `FerryKit/Tests/FerryKitTests/MessageRoundTripTests.swift` | Message and header round trips. |
 | `FerryKit/Tests/FerryKitTests/FramingTests.swift` | Split, coalesced, oversize, and malformed frames. |
@@ -107,6 +122,8 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Tests/FerryKitTests/VendedDocumentTests.swift` | Fresh reads, change notices, bookmark watches, and a watched file that is released. |
 | `FerryKit/Tests/FerryKitTests/DocumentServerTests.swift` | List, fetch, notices, hello names, a connection that stays open after pairing, and a server released while it is serving. |
 | `FerryKit/Tests/FerryKitTests/DocumentClientTests.swift` | Viewer list, fetch, notices, a trusted reconnect, and a client released while it is reading. |
+| `FerryKit/Tests/FerryKitTests/ReviewTests.swift` | The draft, the markdown format, file names, and the reviews folder. |
+| `FerryKit/Tests/FerryKitTests/ReviewDeliveryTests.swift` | A review over loopback: saved, refused, unpaired, an older peer, and a reconnect. |
 | `FerryKit/Tests/FerryKitTests/MarkdownRenderingTests.swift` | Parsed markdown, the heading outline, code blocks, and reading-place matching. |
 | `FerryKit/Tests/FerryKitTests/CodeSyntaxTests.swift` | Token kinds for each language, fence aliases, and the plain fallback. |
 | `FerryKit/Tests/FerryKitTests/MermaidThemeTests.swift` | Each theme's diagram colors. |
@@ -125,8 +142,8 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry.xcodeproj/xcshareddata/xcschemes/MarkdownFerry.xcscheme` | Builds, tests, and runs the viewer. |
 | `MarkdownFerry.xcodeproj/xcshareddata/xcschemes/MarkdownFerryServer.xcscheme` | Builds, tests, and runs the menu bar server. |
 | `Config/MarkdownFerry-Info.plist` | Viewer local-network usage string, Bonjour service list, and document types for Open In. |
-| `Config/MarkdownFerryServer-Info.plist` | Server local-network usage string and Bonjour service list. |
-| `Config/MarkdownFerryServer.entitlements` | Sandbox network server and client for the menu bar app. |
+| `Config/MarkdownFerryServer-Info.plist` | Server local-network and Documents usage strings, and Bonjour service list. |
+| `Config/MarkdownFerryServer.entitlements` | Sandbox network server and client, the reviews folder, Downloads, and files picked in a panel, for the menu bar app. |
 
 ## Docs
 
@@ -151,6 +168,9 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0015-mermaid-diagrams.md` | Mermaid diagrams, full-screen zoom, and how the text view hosts and sizes a block. |
 | `docs/decisions/0016-mermaid-without-elk.md` | Which mermaid build is bundled, and why it has no ELK. |
 | `docs/decisions/0017-mermaid-13.md` | Mermaid 13, and the rule that dependencies are permissively licensed. |
+| `docs/decisions/0018-review-mode.md` | Clip instead of Copy, the review, where it goes, and its markdown format. |
+| `docs/decisions/0019-review-message.md` | The review message, protocol version 2, and no TLS resumption. |
+| `docs/decisions/0020-received-reviews.md` | The reviews folder, the Mac's list, and its entitlements. |
 | `scripts/release-mac.sh` | Archives, notarizes, staples, and zips the Mac app. Team ID and notary profile come from the environment. |
 | `README.md` | What the apps are, privacy, how to build and pair, the license, third-party notices, and the release checklist. |
 | `LICENSE` | MIT license. Copyright holder Caleb. |
