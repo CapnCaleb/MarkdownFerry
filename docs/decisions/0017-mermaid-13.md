@@ -26,7 +26,7 @@ The theme is still `base` with our variables. Each diagram type now names some c
 
 ## Why
 
-0016 chose 11.17.2 because 13.0.0 was days old. The owner chose 13.0.0: it is smaller, it has the 12.x diagram types, and its license list is short. Its README still calls it a beta, and npm's `latest` tag was 12.x when this was written. The file is pinned here, so a later release changes nothing until it is bundled.
+0016 chose 11.17.2 because 13.0.0 was days old. The owner chose 13.0.0: it is smaller, it has the 12.x diagram types, and its license list is short. It is npm's `latest` release; only its README still carries an outdated beta note. The file is pinned here, so a later release changes nothing until it is bundled.
 
 ## What changes from 11.17.2
 
