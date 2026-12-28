@@ -23,6 +23,8 @@ public enum FerryClientError: Error, Equatable, Sendable, CustomStringConvertibl
     case connectionFailed
     /// The Mac that answered the passcode is not the Mac that was selected.
     case wrongMac
+    /// The Mac received a review and could not save it.
+    case reviewNotSaved
 
     public var description: String {
         switch self {
@@ -48,6 +50,8 @@ public enum FerryClientError: Error, Equatable, Sendable, CustomStringConvertibl
             "The connection failed."
         case .wrongMac:
             "The paired Mac was not the Mac that was selected."
+        case .reviewNotSaved:
+            "The Mac could not save the review."
         }
     }
 
@@ -76,6 +80,8 @@ public enum FerryClientError: Error, Equatable, Sendable, CustomStringConvertibl
             self = .malformedMessage
         case .frameTooLarge:
             self = .frameTooLarge
+        case .reviewNotSaved:
+            self = .reviewNotSaved
         }
     }
 
@@ -96,12 +102,14 @@ public enum FerryClientError: Error, Equatable, Sendable, CustomStringConvertibl
 /// Speaks the document protocol as the viewer on one connection that is already up.
 ///
 /// Pairing owns the handshake. This type sends hello, asks for the list and for one document,
-/// and separates change notices from those replies. It does not keep the document text.
+/// delivers a review, and separates change notices from those replies. It does not keep the document text.
 /// Listings are names and hashes only.
 @MainActor
 public final class FerryDocumentClient {
     /// Responses kept while no request is waiting. Notices are not queued here.
     private static let maximumQueuedResponses = 8
+    /// How long a review waits for its answer. A Mac that went to sleep never sends one.
+    public static let reviewReplyLimit: Duration = .seconds(15)
 
     public private(set) var listings: [DocumentListing] = []
 
@@ -112,6 +120,7 @@ public final class FerryDocumentClient {
     public var onClose: (@MainActor () -> Void)?
 
     private let deviceName: String
+    private let reviewReplyLimit: Duration
     nonisolated private let ferry: FerryConnection
     /// Cancelled from `deinit`, which is not on the main actor.
     nonisolated private let reader = ReaderTask()
@@ -124,8 +133,13 @@ public final class FerryDocumentClient {
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
     /// `connection` is already paired or trusted, and this client is its only reader.
-    public init(connection: NWConnection, deviceName: String) {
+    public init(
+        connection: NWConnection,
+        deviceName: String,
+        reviewReplyLimit: Duration = FerryDocumentClient.reviewReplyLimit
+    ) {
         self.deviceName = deviceName
+        self.reviewReplyLimit = reviewReplyLimit
         ferry = FerryConnection(accepted: connection)
     }
 
@@ -177,6 +191,31 @@ public final class FerryDocumentClient {
         return try await waitForFetch(id)
     }
 
+    /// Delivers `review` and returns once the Mac says it is saved.
+    ///
+    /// No answer within the limit closes the connection, because a late answer would be taken for the
+    /// answer to the next request. Sending the same review again is safe: the Mac replaces it by id.
+    public func send(_ review: Review) async throws(FerryClientError) {
+        guard started, !closed else { throw .connectionClosed }
+        let limit = reviewReplyLimit
+        let watchdog = Task { [weak self] in
+            guard (try? await Task.sleep(for: limit)) != nil else { return }
+            self?.abandon()
+        }
+        defer { watchdog.cancel() }
+        await acquire()
+        defer { release() }
+        if let terminal { throw terminal }
+        try await send(FerryMessage.review(review))
+        try await waitForReceipt(review.id)
+    }
+
+    private func abandon() {
+        finish(.connectionFailed)
+        reader.cancel()
+        ferry.cancel()
+    }
+
     public func close() {
         guard !closed else { return }
         closed = true
@@ -202,6 +241,8 @@ public final class FerryDocumentClient {
         do {
             try await ferry.send(message)
         } catch {
+            // A Mac that refuses hello answers and hangs up, so the next write can fail before its answer is read.
+            if case .error(let reason) = inbox.first { throw FerryClientError(reason) }
             throw FerryClientError(error)
         }
     }
@@ -247,6 +288,27 @@ public final class FerryDocumentClient {
         }
     }
 
+    private func waitForReceipt(_ id: ReviewID) async throws(FerryClientError) {
+        if let terminal { throw terminal }
+        if let matched = dequeue() {
+            try matched.receipt(for: id)
+            return
+        }
+        do {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                if let terminal {
+                    continuation.resume(throwing: terminal)
+                    return
+                }
+                pending = .review(id, Reply(continuation))
+            }
+        } catch let error as FerryClientError {
+            throw error
+        } catch {
+            throw .connectionFailed
+        }
+    }
+
     /// Applies one message. Returns false when the client is already closed.
     private func deliverIfOpen(_ message: FerryMessage) -> Bool {
         guard !closed else { return false }
@@ -265,7 +327,7 @@ public final class FerryDocumentClient {
         case .documentList(let rows):
             listings = rows
             enqueueOrSatisfy(message)
-        case .document, .error, .hello, .listDocuments, .fetchDocument:
+        case .document, .error, .hello, .listDocuments, .fetchDocument, .review, .reviewReceived:
             enqueueOrSatisfy(message)
         }
     }
@@ -276,9 +338,7 @@ public final class FerryDocumentClient {
             ferry.cancel()
             return
         }
-        if pending == nil {
-            inbox.append(message)
-        } else if !satisfy(message) {
+        if !satisfy(message) {
             inbox.append(message)
         }
     }
@@ -306,31 +366,28 @@ public final class FerryDocumentClient {
         onNotice?(notice)
     }
 
-    /// Applies `message` to the outstanding request. Returns false when it does not match.
+    /// Gives `message` to the outstanding request. Returns false when nothing is waiting.
     private func satisfy(_ message: FerryMessage) -> Bool {
         guard let pending else { return false }
         switch (pending, message) {
         case (.list(let reply), .documentList):
             self.pending = nil
             reply.succeed(())
-            return true
         case (.fetch(let id, let reply), .document(let body)) where body.id == id:
             self.pending = nil
             reply.succeed(body)
-            return true
+        case (.review(let id, let reply), .reviewReceived(let received)) where received == id:
+            self.pending = nil
+            reply.succeed(())
         case (_, .error(let reason)):
             self.pending = nil
             pending.fail(FerryClientError(reason))
-            return true
-        case (.list, .document), (.fetch, .documentList), (.list, .hello), (.fetch, .hello),
-             (.list, .listDocuments), (.fetch, .listDocuments), (.list, .fetchDocument), (.fetch, .fetchDocument),
-             (.fetch, .document):
+        default:
+            // Notices never reach here, so this is an answer to something that was not asked.
             self.pending = nil
             pending.fail(.malformedMessage)
-            return true
-        default:
-            return false
         }
+        return true
     }
 
     private func dequeue() -> FerryMessage? {
@@ -376,12 +433,15 @@ extension FerryDocumentClient {
     fileprivate enum Pending {
         case list(Reply<Void>)
         case fetch(DocumentID, Reply<DocumentBody>)
+        case review(ReviewID, Reply<Void>)
 
         func fail(_ error: FerryClientError) {
             switch self {
             case .list(let reply):
                 reply.fail(error)
             case .fetch(_, let reply):
+                reply.fail(error)
+            case .review(_, let reply):
                 reply.fail(error)
             }
         }
@@ -393,6 +453,17 @@ extension FerryMessage {
         switch self {
         case .documentList(let rows):
             return rows
+        case .error(let reason):
+            throw FerryClientError(reason)
+        default:
+            throw .malformedMessage
+        }
+    }
+
+    fileprivate func receipt(for id: ReviewID) throws(FerryClientError) {
+        switch self {
+        case .reviewReceived(let received) where received == id:
+            return
         case .error(let reason):
             throw FerryClientError(reason)
         default:

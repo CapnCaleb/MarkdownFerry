@@ -12,8 +12,8 @@ import Testing
 
 @Test func protocolAcceptsOnlyTheCurrentVersion() throws {
     try FerryProtocol.accept(version: FerryProtocol.version)
-    #expect(throws: FerryProtocolError.unsupportedVersion(offered: 2)) {
-        try FerryProtocol.accept(version: 2)
+    #expect(throws: FerryProtocolError.unsupportedVersion(offered: 1)) {
+        try FerryProtocol.accept(version: 1)
     }
     #expect(FerryMessage.hello() == .hello(protocolVersion: FerryProtocol.version, deviceName: ""))
     #expect(FerryMessage.hello(deviceName: "  iPhone\n") == .hello(protocolVersion: FerryProtocol.version, deviceName: "iPhone"))

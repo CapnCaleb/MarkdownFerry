@@ -37,6 +37,8 @@ public enum FerryMessageError: String, Codable, Sendable, Hashable {
     case unsupportedVersion
     case malformedMessage
     case frameTooLarge
+    /// The Mac understood the review and could not write it.
+    case reviewNotSaved
 }
 
 /// One ferry message. The codec turns this into the frame payload.
@@ -51,6 +53,10 @@ public enum FerryMessage: Hashable, Sendable {
     case documentRemoved(id: DocumentID)
     /// A document the Mac started vending after the list was sent. The row is the whole listing.
     case documentAdded(DocumentListing)
+    /// A finished review, from the viewer to the Mac its document came from.
+    case review(Review)
+    /// The Mac saved the review with this id. Sending the same id again replaces it.
+    case reviewReceived(id: ReviewID)
     case error(FerryMessageError)
 
     /// Hello for ``FerryProtocol/version``. `deviceName` is fitted with ``FerryDeviceName/fitting(_:)``.
@@ -69,6 +75,8 @@ extension FerryMessage: Codable {
         case documentChanged
         case documentRemoved
         case documentAdded
+        case review
+        case reviewReceived
         case error
     }
 
@@ -83,6 +91,7 @@ extension FerryMessage: Codable {
         case reason
         case deviceName
         case modifiedAt
+        case review
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -119,6 +128,12 @@ extension FerryMessage: Codable {
             try container.encode(listing.displayName, forKey: .displayName)
             try container.encode(listing.contentHash, forKey: .contentHash)
             try container.encode(listing.modifiedAt, forKey: .modifiedAt)
+        case .review(let review):
+            try container.encode(Kind.review, forKey: .kind)
+            try container.encode(review, forKey: .review)
+        case .reviewReceived(let id):
+            try container.encode(Kind.reviewReceived, forKey: .kind)
+            try container.encode(id, forKey: .id)
         case .error(let reason):
             try container.encode(Kind.error, forKey: .kind)
             try container.encode(reason, forKey: .reason)
@@ -165,6 +180,10 @@ extension FerryMessage: Codable {
                     modifiedAt: try container.decode(Date.self, forKey: .modifiedAt)
                 )
             )
+        case .review:
+            self = .review(try container.decode(Review.self, forKey: .review))
+        case .reviewReceived:
+            self = .reviewReceived(id: try container.decode(ReviewID.self, forKey: .id))
         case .error:
             self = .error(try container.decode(FerryMessageError.self, forKey: .reason))
         }

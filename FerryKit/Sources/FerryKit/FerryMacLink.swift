@@ -18,6 +18,8 @@ public final class FerryMacLink {
         case disconnected
         /// The passcode unlocked a different Mac than the one that was selected.
         case wrongMac
+        /// The Mac runs a build that speaks another protocol version.
+        case version
     }
 
     public enum State: Equatable, Sendable {
@@ -44,6 +46,7 @@ public final class FerryMacLink {
     @ObservationIgnored private let pairing: FerryPairing
     @ObservationIgnored private let deviceName: String
     @ObservationIgnored private var client: FerryDocumentClient?
+    @ObservationIgnored private var settling: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var handlers: [UUID: @MainActor (FerryDocumentNotice) -> Void] = [:]
 
     public init(macID: FerryDeviceID, endpoint: NWEndpoint, pairing: FerryPairing, deviceName: String) {
@@ -69,6 +72,7 @@ public final class FerryMacLink {
             break
         }
         state = .connecting
+        defer { settle() }
         passcodePrompt = nil
         let paired: Bool
         do {
@@ -96,6 +100,8 @@ public final class FerryMacLink {
                 passcodePrompt = .firstTime
             case .storeFailed:
                 state = .failed(.unavailable)
+            case .unsupportedVersion:
+                state = .failed(.version)
             default:
                 state = .failed(.disconnected)
             }
@@ -106,6 +112,7 @@ public final class FerryMacLink {
     public func pair(_ passcode: PairingPasscode) async {
         closeClient()
         state = .connecting
+        defer { settle() }
         passcodePrompt = nil
         do {
             try await openPasscode(passcode)
@@ -120,6 +127,8 @@ public final class FerryMacLink {
                 state = .failed(.wrongMac)
             case .storeFailed:
                 state = .failed(.unavailable)
+            case .unsupportedVersion:
+                state = .failed(.version)
             default:
                 state = .failed(.disconnected)
             }
@@ -151,6 +160,48 @@ public final class FerryMacLink {
     public func fetch(_ id: DocumentID) async throws(FerryClientError) -> DocumentBody {
         guard let client, state == .connected else { throw .connectionClosed }
         return try await client.fetch(id)
+    }
+
+    /// Delivers `review` to this Mac and returns once the Mac has saved it.
+    ///
+    /// A connection that dropped, which is what backgrounding does, is opened again with the stored key.
+    /// That happens once. The same review id is sent again, so the Mac cannot end up with two copies.
+    public func send(_ review: Review) async throws(FerryClientError) {
+        await settled()
+        var dropped: FerryDocumentClient?
+        if state == .connected, let client {
+            do {
+                try await client.send(review)
+                return
+            } catch {
+                guard error == .connectionClosed || error == .connectionFailed else { throw error }
+                dropped = client
+            }
+        }
+        // Another window may already have opened a new connection. Use it instead of closing it.
+        await settled()
+        if state != .connected || client === dropped {
+            guard hasStoredKey else { throw .notPaired }
+            await retry()
+        }
+        guard let client, state == .connected else {
+            throw state == .failed(.version) ? .unsupportedVersion : .connectionFailed
+        }
+        try await client.send(review)
+    }
+
+    /// Waits for a connection attempt that is already running.
+    private func settled() async {
+        guard state == .connecting else { return }
+        await withCheckedContinuation { settling.append($0) }
+    }
+
+    private func settle() {
+        let waiting = settling
+        settling = []
+        for continuation in waiting {
+            continuation.resume()
+        }
     }
 
     /// Deletes the stored key and closes the connection.

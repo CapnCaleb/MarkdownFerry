@@ -4,8 +4,8 @@ import Synchronization
 
 /// Speaks the document protocol on connections that have already been admitted.
 ///
-/// Pairing owns the handshake. This type owns everything after it: hello, list, fetch,
-/// and the added, changed, and removed notices. The connection stays open so a later edit can
+/// Pairing owns the handshake. This type owns everything after it: hello, list, fetch, a review
+/// coming back, and the added, changed, and removed notices. The connection stays open so a later edit can
 /// be pushed. One peer has one connection; a new one replaces the old.
 @MainActor
 public final class FerryDocumentServer {
@@ -20,6 +20,11 @@ public final class FerryDocumentServer {
     ///
     /// The name is already fitted. The Mac shows it for that trusted device.
     public var onHello: (@MainActor (FerryDeviceID, String) -> Void)?
+
+    /// Keeps a review from a peer that has said hello. The peer is told it arrived only after this returns true.
+    ///
+    /// False means it could not be saved. With no handler every review is refused.
+    public var onReview: (@MainActor (FerryDeviceID, Review) async -> Bool)?
 
     public init(registry: VendedDocumentRegistry) {
         self.registry = registry
@@ -73,6 +78,14 @@ public final class FerryDocumentServer {
                     switch plan {
                     case .stay:
                         continue
+                    case .keep(let review):
+                        // The handler is copied out, so a slow disk does not keep the server alive.
+                        let keep = self?.onReview
+                        let saved = await keep?(peer, review) ?? false
+                        guard await pipe.reply(saved ? .reviewReceived(id: review.id) : .error(.reviewNotSaved)) else {
+                            connection.cancel()
+                            return
+                        }
                     case .send(let reply, let thenClose):
                         let sent = await pipe.reply(reply)
                         if !sent || thenClose {
@@ -139,7 +152,12 @@ public final class FerryDocumentServer {
             } catch {
                 return .send(.error(.notFound), thenClose: false)
             }
-        case .document, .documentList, .documentChanged, .documentRemoved, .documentAdded, .error:
+        case .review(let review):
+            guard sessions[peer]?.greeted == true, !review.items.isEmpty else {
+                return .send(.error(.malformedMessage), thenClose: false)
+            }
+            return .keep(review)
+        case .document, .documentList, .documentChanged, .documentRemoved, .documentAdded, .reviewReceived, .error:
             return .send(.error(.malformedMessage), thenClose: false)
         }
     }
@@ -162,6 +180,7 @@ public final class FerryDocumentServer {
 
 private enum SessionPlan {
     case stay
+    case keep(Review)
     case send(FerryMessage, thenClose: Bool)
 }
 

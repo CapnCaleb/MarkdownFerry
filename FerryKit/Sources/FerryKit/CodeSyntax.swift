@@ -154,6 +154,11 @@ public struct RenderedCodeBlock: Hashable, Sendable {
         self.tokens = tokens
         self.isMermaid = isMermaid
     }
+
+    /// What to write after the fence when this code is quoted. Nil when the block had no tag.
+    public var fenceTag: String? {
+        isMermaid ? "mermaid" : language?.rawValue ?? caption
+    }
 }
 
 /// Attribute key for ``RenderedCodeBlock`` on the object-replacement character that stands in for the block.
