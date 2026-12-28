@@ -36,7 +36,7 @@ A fenced block tagged `mermaid` is drawn as a diagram in the document's theme. T
 
 ## Build and run
 
-Open `MarkdownFerry.xcodeproj` in Xcode. The viewer scheme is `MarkdownFerry`. The menu bar scheme is `MarkdownFerryServer`. Both need the iOS 27 and macOS 27 SDKs.
+Open `MarkdownFerry.xcodeproj` in Xcode. The viewer scheme is `MarkdownFerry`. The menu bar scheme is `MarkdownFerryServer`. Both need the iOS 27 and macOS 27 SDKs. If you are not on the project's team, choose your own under Signing & Capabilities for both apps and their tests. An ad hoc Mac build makes macOS ask for its pairing keys again after each rebuild.
 
 From the repo root:
 

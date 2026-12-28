@@ -2,7 +2,7 @@
 # Archive MarkdownFerryServer with Developer ID signing, notarize it, staple the ticket, and zip the app.
 #
 # Required environment:
-#   MARKDOWNFERRY_TEAM_ID          Apple Developer Team ID. Not stored in the repo.
+#   MARKDOWNFERRY_TEAM_ID          Apple Developer Team ID for the release. Overrides the project's team.
 #   MARKDOWNFERRY_NOTARY_PROFILE   Keychain profile name for notarytool. Not a password.
 #
 # Create the profile once, on this Mac:
@@ -15,7 +15,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 
 if [[ -z "${MARKDOWNFERRY_TEAM_ID:-}" ]]; then
   echo "error: MARKDOWNFERRY_TEAM_ID is not set." >&2
-  echo "Set it to your Apple Developer Team ID. This repository does not store one." >&2
+  echo "Set it to your Apple Developer Team ID. It overrides the development team in the project." >&2
   exit 1
 fi
 
