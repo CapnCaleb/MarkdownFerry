@@ -22,21 +22,23 @@ public struct MermaidThemeVariables: Hashable, Sendable {
             for name in names { colors[name] = color }
         }
         set(canvas, "background", "secondaryColor", "clusterBkg", "edgeLabelBackground", "altBackground",
-            "altSectionBkgColor", "labelBackgroundColor")
+            "altSectionBkgColor", "rowEven", "erMarkerFill")
         set(node, "primaryColor", "tertiaryColor", "mainBkg", "actorBkg", "noteBkgColor", "labelBoxBkgColor",
             "activationBkgColor", "sectionBkgColor", "sectionBkgColor2", "taskBkgColor", "activeTaskBkgColor",
-            "doneTaskBkgColor", "critBkgColor", "commitLabelBackground", "tagLabelBackground")
+            "doneTaskBkgColor", "critBkgColor", "commitLabelBackground", "tagLabelBackground", "rowOdd",
+            "packetBlockFillColor")
         set(text, "textColor", "primaryTextColor", "secondaryTextColor", "tertiaryTextColor", "nodeTextColor",
             "actorTextColor", "signalTextColor", "labelTextColor", "loopTextColor", "noteTextColor",
-            "taskTextColor", "taskTextDarkColor", "taskTextLightColor", "taskTextOutsideColor",
+            "taskTextColor", "taskTextDarkColor", "taskTextOutsideColor",
             "commitLabelColor", "tagLabelColor", "classText", "labelColor", "pieTitleTextColor",
-            "pieLegendTextColor")
+            "pieLegendTextColor", "packetStartByteColor", "packetEndByteColor", "packetLabelColor")
         set(line, "lineColor", "primaryBorderColor", "nodeBorder", "actorBorder", "actorLineColor", "signalColor",
             "labelBoxBorderColor", "activationBorderColor", "noteBorderColor", "taskBorderColor",
-            "activeTaskBorderColor", "doneTaskBorderColor", "arrowheadColor", "tagLabelBorder")
+            "activeTaskBorderColor", "doneTaskBorderColor", "arrowheadColor", "tagLabelBorder",
+            "packetBlockStrokeColor")
         set(rule, "secondaryBorderColor", "tertiaryBorderColor", "clusterBorder", "gridColor", "pieStrokeColor",
-            "pieOuterStrokeColor")
-        set(theme.heading, "titleColor")
+            "pieOuterStrokeColor", "radarGraticuleColor")
+        set(theme.heading, "titleColor", "packetTitleColor")
 
         // Charts and branches need several colors that differ. The code token colors already do, and
         // each one is readable against the canvas, so the canvas is what is written on top of them.
@@ -54,7 +56,7 @@ public struct MermaidThemeVariables: Hashable, Sendable {
             set(series[index % series.count], "git\(index)")
             set(canvas, "gitBranchLabel\(index)")
         }
-        set(canvas, "pieSectionTextColor")
+        set(canvas, "pieSectionTextColor", "treemapLeafLabelColor")
 
         self.canvas = canvas
         self.colors = colors

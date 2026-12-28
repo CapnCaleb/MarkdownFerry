@@ -212,6 +212,9 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
     private static let drawScript = """
     document.body.replaceChildren();
     try {
+        // Bar and line charts read their colors as one list, not as numbered names.
+        const series = Object.keys(variables).filter(name => /^pie\\d+$/.test(name))
+            .sort((a, b) => a.slice(3) - b.slice(3)).map(name => variables[name]);
         mermaid.initialize({
             startOnLoad: false,
             securityLevel: 'strict',
@@ -219,7 +222,9 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
             theme: 'base',
             darkMode: dark,
             fontFamily: '-apple-system, sans-serif',
-            themeVariables: { ...variables, darkMode: dark, fontFamily: '-apple-system, sans-serif' }
+            themeVariables: {
+                ...variables, plotColorArray: series, darkMode: dark, fontFamily: '-apple-system, sans-serif'
+            }
         });
         const { svg } = await mermaid.render('diagram', source);
         document.body.innerHTML = svg;

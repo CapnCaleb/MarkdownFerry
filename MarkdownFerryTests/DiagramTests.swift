@@ -76,10 +76,11 @@ func aDiagramThatAsksForELKStillFinishes() async throws {
         request("%%{init: {'flowchart': {'defaultRenderer': 'elk'}}}%%\n" + flowchart),
         request(flowchart.replacing("flowchart TD", with: "flowchart-elk TD")),
     ]
-    // Mermaid has no default to fall back to for a state diagram, so this one is shown as its source.
-    let state = request(elkConfig + "stateDiagram-v2\n    [*] --> Paired")
+    let stateSource = "stateDiagram-v2\n    [*] --> Paired"
+    let state = request(stateSource)
+    let elkState = request(elkConfig + stateSource)
     let store = DiagramStore()
-    await finish(store, [plain] + flowcharts + [state, request(flowchart, theme: .paper)])
+    await finish(store, [plain] + flowcharts + [state, elkState])
 
     guard case .drawn(let expected)? = store.outcome(for: plain) else {
         Issue.record("The flowchart was not drawn")
@@ -92,15 +93,39 @@ func aDiagramThatAsksForELKStillFinishes() async throws {
         }
         #expect(drawing.size == expected.size)
     }
-    guard case .failed? = store.outcome(for: state) else {
-        Issue.record("The state diagram must fall back to its source")
+    guard case .drawn(let expectedState)? = store.outcome(for: state),
+          case .drawn(let drawnState)? = store.outcome(for: elkState) else {
+        Issue.record("The state diagram was not drawn")
         return
     }
-    // The page still answers after a failure.
-    guard case .drawn? = store.outcome(for: request(flowchart, theme: .paper)) else {
-        Issue.record("The diagram after the failure was not drawn")
+    #expect(drawnState.size == expectedState.size)
+}
+
+/// Mermaid loads each type on first use. All of them must be in the one bundled file, since the page can load nothing.
+@Test(arguments: [
+    "usecase\n    actor Reader\n    Reader --> \"Open a document\"",
+    "agentflow\n    A[Plan] --> B[Act]",
+    "flowchart TD\n    subgraph A\n    subgraph B\n    x --> y\n    end\n    end",
+    "sequenceDiagram\n    Mac->>Phone: Hello",
+    "classDiagram\n    Animal <|-- Dog",
+    "erDiagram\n    MAC ||--o{ DOCUMENT : vends",
+    "gantt\n    dateFormat YYYY-MM-DD\n    Draw :a1, 2026-01-01, 3d",
+    "pie\n    \"A\" : 40\n    \"B\" : 60",
+    "gitGraph\n    commit\n    branch next\n    commit",
+    "mindmap\n    root((Ferry))\n        Mac\n        Phone",
+    "architecture-beta\n    service db(database)[Database]",
+    "xychart-beta\n    x-axis [a, b]\n    bar [30, 60]",
+])
+@MainActor
+func aDiagramTypeIsDrawnFromTheBundledFileAlone(source: String) async throws {
+    let store = DiagramStore()
+    let diagram = request(source)
+    await finish(store, [diagram])
+    guard case .drawn(let drawing)? = store.outcome(for: diagram) else {
+        Issue.record("Not drawn: \(source)")
         return
     }
+    #expect(try hasInk(await drawing.image(size: drawing.size, scale: 1)))
 }
 
 @Test

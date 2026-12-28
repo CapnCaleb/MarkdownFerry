@@ -11,6 +11,10 @@ func aDiagramUsesTheThemesOwnColors(reading: ReadingTheme) {
     #expect(mapped.colors["primaryTextColor"] == theme.text)
     #expect(mapped.colors["titleColor"] == theme.heading)
     #expect(mapped.colors["pie1"] == theme.codeSyntax.keyword)
+    // Types that name their own colors, which mermaid would otherwise draw black, white, or cream.
+    #expect(mapped.colors["rowOdd"] == theme.background && mapped.colors["rowEven"] == theme.codeBackground)
+    #expect(mapped.colors["packetBlockFillColor"] == theme.background)
+    #expect(mapped.colors["packetLabelColor"] == theme.text)
     #expect(mapped.colors["pie12"] != nil && mapped.colors["git7"] != nil)
 }
 
