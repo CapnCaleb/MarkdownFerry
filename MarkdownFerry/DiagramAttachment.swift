@@ -31,7 +31,7 @@ final class DiagramAttachment: HostedBlockAttachment {
         descent = fallback.codeFont.descender
         captionColor = DocumentTextDrawing.uiColor(theme.codeSyntax.color(for: .comment))
         canvas = DocumentTextDrawing.uiColor(MermaidThemeVariables(theme: theme).canvas)
-        super.init(source: block.source)
+        super.init(source: block.source, language: block.fenceTag)
     }
 
     required init?(coder: NSCoder) {

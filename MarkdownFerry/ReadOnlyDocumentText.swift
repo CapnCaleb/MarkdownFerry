@@ -2,68 +2,6 @@ import FerryKit
 import SwiftUI
 import UIKit
 
-/// A future selection-menu item. The list is empty until a later step adds one, such as clip to agent.
-nonisolated struct SelectionMenuAction: Identifiable, Sendable {
-    let id: String
-    let title: String
-    let systemImage: String
-    private let handler: @Sendable (String) -> Void
-
-    init(title: String, systemImage: String, handler: @escaping @Sendable (String) -> Void) {
-        self.id = title
-        self.title = title
-        self.systemImage = systemImage
-        self.handler = handler
-    }
-
-    func perform(_ selectedText: String) {
-        handler(selectedText)
-    }
-}
-
-/// Chooses the edit menu for the current selection.
-///
-/// An empty selection keeps the system menu. A selection keeps the suggested actions, except Share,
-/// and then any extra actions. Copy stays. Share would present a share sheet.
-enum SelectionMenu {
-    static func actions(from actions: [SelectionMenuAction], selectedText: String) -> [SelectionMenuAction] {
-        guard !selectedText.isEmpty else { return [] }
-        return actions
-    }
-
-    static func menuElements(
-        suggested: [UIMenuElement],
-        extras: [SelectionMenuAction],
-        selectedText: String
-    ) -> [UIMenuElement] {
-        let kept = suggested.compactMap { withoutExport($0) }
-        let added = actions(from: extras, selectedText: selectedText).map { action in
-            UIAction(title: action.title, image: UIImage(systemName: action.systemImage)) { _ in
-                action.perform(selectedText)
-            }
-        }
-        return kept + added
-    }
-
-    static func withoutExport(_ element: UIMenuElement) -> UIMenuElement? {
-        if isShare(element) { return nil }
-        guard let menu = element as? UIMenu else { return element }
-        let children = menu.children.compactMap { withoutExport($0) }
-        if children.count == menu.children.count { return menu }
-        return menu.replacingChildren(children)
-    }
-
-    static func isShare(_ element: UIMenuElement) -> Bool {
-        if let menu = element as? UIMenu, menu.identifier == .share {
-            return true
-        }
-        if let action = element as? UIAction, action.identifier.rawValue == UIMenu.Identifier.share.rawValue {
-            return true
-        }
-        return false
-    }
-}
-
 /// A read-only TextKit 2 text view. UIKit is here because SwiftUI cannot add a selection-menu action.
 struct ReadOnlyDocumentText: UIViewRepresentable {
     var markdown: String
@@ -121,7 +59,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
 
     func updateUIView(_ textView: FerryTextView, context: Context) {
         let coordinator = context.coordinator
-        coordinator.actions = selectionActions
+        textView.selectionActions = selectionActions
         coordinator.onOpenDiagram = onOpenDiagram
         textView.textDragDelegate = coordinator
         textView.textDragInteraction?.isEnabled = false
@@ -181,7 +119,6 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UITextViewDelegate, UITextDragDelegate {
-        var actions: [SelectionMenuAction] = []
         var outline: [MarkdownHeading] = []
         var token: DrawToken?
         var suppress = false
@@ -412,13 +349,13 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             editMenuForTextInRanges ranges: [NSValue],
             suggestedActions: [UIMenuElement]
         ) -> UIMenu? {
-            let selected = selectedText(in: textView, ranges: ranges)
-            guard !selected.isEmpty else { return nil }
-            return UIMenu(children: SelectionMenu.menuElements(
+            let attributed = textView.attributedText ?? NSAttributedString()
+            return SelectionMenu.menu(
+                in: textView,
+                quotes: ranges.flatMap { DocumentTextDrawing.quotes(from: attributed, range: $0.rangeValue) },
                 suggested: suggestedActions,
-                extras: actions,
-                selectedText: selected
-            ))
+                actions: (textView as? FerryTextView)?.selectionActions ?? []
+            )
         }
 
         func textDraggableView(
@@ -589,13 +526,6 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             if rect == .zero, utf16 > 0 { return nil }
             return textView.contentOffset.y + rect.minY
         }
-
-        private func selectedText(in textView: UITextView, ranges: [NSValue]) -> String {
-            guard let attributed = textView.attributedText else { return "" }
-            return ranges.map { value in
-                DocumentTextDrawing.copyingText(from: attributed, range: value.rangeValue)
-            }.joined()
-        }
     }
 }
 
@@ -624,14 +554,12 @@ extension ReadOnlyDocumentText.Coordinator {
 
 final class FerryTextView: UITextView {
     var onLayout: (() -> Void)?
+    /// What the reader adds to the selection menu. A code block inside this view offers the same actions.
+    var selectionActions: [SelectionMenuAction] = []
     private var deliveringLayout = false
 
-    /// Copy stays on this device. A code block in the selection is copied as its source.
-    override func copy(_ sender: Any?) {
-        guard let attributed = attributedText else { return }
-        let selected = DocumentTextDrawing.copyingText(from: attributed, range: selectedRange)
-        guard !selected.isEmpty else { return }
-        UIPasteboard.general.setObjects([selected], localOnly: true, expirationDate: nil)
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        SelectionMenu.allows(action) && super.canPerformAction(action, withSender: sender)
     }
 
     override func layoutSubviews() {
@@ -708,20 +636,20 @@ enum DocumentTextDrawing {
         }
     }
 
-    /// Plain text for a copy. A code-block attachment contributes its source, not the placeholder character.
-    static func copyingText(from attributed: NSAttributedString, range: NSRange) -> String {
+    /// What a selection says. A block inside it is its source, as a code quote between the prose around it.
+    static func quotes(from attributed: NSAttributedString, range: NSRange) -> [ReviewQuote] {
         guard range.location != NSNotFound, range.location >= 0, range.length > 0, NSMaxRange(range) <= attributed.length else {
-            return ""
+            return []
         }
-        let result = NSMutableString()
-        attributed.enumerateAttributes(in: range, options: []) { attributes, subrange, _ in
-            if let block = attributes[.attachment] as? HostedBlockAttachment {
-                result.append(block.source)
+        var quotes: [ReviewQuote] = []
+        attributed.enumerateAttribute(.attachment, in: range) { value, subrange, _ in
+            if let block = value as? HostedBlockAttachment {
+                quotes.append(.code(block.source, language: block.language))
             } else {
-                result.append(attributed.attributedSubstring(from: subrange).string)
+                quotes.append(.prose(attributed.attributedSubstring(from: subrange).string))
             }
         }
-        return result as String
+        return quotes.compactMap(\.trimmed)
     }
 
     static func attributedString(from rendered: RenderedMarkdown, theme: DocumentTheme) -> NSAttributedString {

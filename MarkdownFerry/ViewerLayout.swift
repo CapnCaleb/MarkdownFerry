@@ -9,6 +9,9 @@ enum ViewerLayout {
     static let diagramPlaceholderHeight: CGFloat = 120
     static let rowSpacing: CGFloat = 8
     static let captionSpacing: CGFloat = 2
+    static let quoteBarWidth: CGFloat = 3
+    /// Lines of a quote the review list shows. The whole quote is kept and sent.
+    static let quoteLineLimit = 6
     static let reloadInset: CGFloat = 8
     static let documentWidth: CGFloat = 480
     static let documentHeight: CGFloat = 640

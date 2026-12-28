@@ -257,7 +257,7 @@ func aHeadingStaysPutWhenDiagramsAboveItAreDrawn() async throws {
     #expect(abs(textView.contentOffset.y - before) > 1)
     #expect(abs(try distanceFromTop(of: "Target", in: textView)) <= 1)
 
-    // The broken one is its source under a caption that says so. A copy still has both sources.
+    // The broken one is its source under a caption that says so. A clip still has both sources.
     reader.coordinator.noteJump(generation: 2, anchor: nil)
     reader.coordinator.applyPending(in: textView)
     textView.layoutIfNeeded()
@@ -265,11 +265,11 @@ func aHeadingStaysPutWhenDiagramsAboveItAreDrawn() async throws {
     #expect(preview.bounds.height > ViewerLayout.diagramPlaceholderHeight)
     let source = try #require(firstSubview(of: CodeBlockContainerView.self, in: textView))
     #expect(source.textView.text.contains("Unclosed"))
-    let copied = DocumentTextDrawing.copyingText(
+    let quoted = DocumentTextDrawing.quotes(
         from: textView.attributedText,
         range: NSRange(location: 0, length: textView.attributedText.length)
-    )
-    #expect(copied.contains(flowchart) && copied.contains("Unclosed"))
+    ).map(\.text).joined()
+    #expect(quoted.contains(flowchart) && quoted.contains("Unclosed"))
 
     // A touch on the preview reaches it.
     let center = preview.convert(CGPoint(x: preview.bounds.midX, y: preview.bounds.midY), to: textView)

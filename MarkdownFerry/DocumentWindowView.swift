@@ -12,6 +12,7 @@ struct DocumentWindowView: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var model: DocumentWindowModel?
+    @State private var confirmingClose = false
 
     var body: some View {
         ZStack {
@@ -29,10 +30,25 @@ struct DocumentWindowView: View {
                 .toolbar {
                     if let onDismiss {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button(action: onDismiss) {
+                            Button {
+                                if model?.review.items.isEmpty == false {
+                                    confirmingClose = true
+                                } else {
+                                    onDismiss()
+                                }
+                            } label: {
                                 Image(systemName: "xmark")
                             }
                             .accessibilityLabel("Done")
+                            .confirmationDialog(
+                                "Discard this review?",
+                                isPresented: $confirmingClose,
+                                titleVisibility: .visible
+                            ) {
+                                Button("Discard and Close", role: .destructive, action: onDismiss)
+                            } message: {
+                                Text("Closing the document loses the clips and notes you have not sent.")
+                            }
                         }
                     }
                 }
@@ -74,6 +90,8 @@ struct DocumentWindowView: View {
 private struct DocumentWindowContent: View {
     @Bindable var model: DocumentWindowModel
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showingReview = false
+    @State private var confirmingClip = false
 
     var body: some View {
         Group {
@@ -101,8 +119,20 @@ private struct DocumentWindowContent: View {
                 DocumentTextView(
                     markdown: model.text ?? "",
                     theme: model.theme,
-                    chrome: model.themeID.chrome
+                    chrome: model.themeID.chrome,
+                    selectionActions: [
+                        SelectionMenuAction(title: "Clip", systemImage: ReviewSymbol.clip) { [weak model] quotes in
+                            model?.clip(quotes)
+                        },
+                    ]
                 )
+                    .overlay(alignment: .bottom) {
+                        if confirmingClip {
+                            capsule(Label("Clipped", systemImage: "checkmark"))
+                                .padding(.bottom, ViewerLayout.padding)
+                                .transition(.opacity)
+                        }
+                    }
                     .safeAreaBar(edge: .top, spacing: 0) {
                         if model.removed || model.reloadFailed {
                             statusCapsule
@@ -116,8 +146,34 @@ private struct DocumentWindowContent: View {
         .preferredColorScheme(readingColorScheme(model.themeID.chrome))
         .toolbarColorScheme(readingColorScheme(model.themeID.chrome), for: .navigationBar)
         .background(DocumentTextDrawing.color(model.theme.background).ignoresSafeArea())
+        .sheet(isPresented: $showingReview) {
+            if let document = model.reviewed {
+                ReviewView(model: model.review, document: document)
+            }
+        }
+        .sensoryFeedback(.success, trigger: model.review.clipCount)
+        .onChange(of: model.review.clipCount) {
+            withAnimation { confirmingClip = true }
+            AccessibilityNotification.Announcement("Clipped").post()
+        }
+        // One sleep for each clip, and none otherwise.
+        .task(id: model.review.clipCount) {
+            guard confirmingClip, (try? await Task.sleep(for: Self.clipConfirmation)) != nil else { return }
+            withAnimation { confirmingClip = false }
+        }
         .toolbar {
             if model.phase == .ready {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showingReview = true
+                    } label: {
+                        Label("Review", systemImage: ReviewSymbol.review)
+                    }
+                    .badge(model.review.items.count)
+                    .accessibilityLabel("Review")
+                    .accessibilityValue("\(model.review.items.count) items")
+                }
+                .visibilityPriority(ReaderToolbarPriority.review)
                 ToolbarItem(placement: .topBarTrailing) {
                     themeMenu
                 }
@@ -137,6 +193,8 @@ private struct DocumentWindowContent: View {
         }
     }
 
+    private static let clipConfirmation: Duration = .seconds(1.5)
+
     private var themeMenu: some View {
         Menu {
             Picker("Theme", selection: Binding(
@@ -155,23 +213,29 @@ private struct DocumentWindowContent: View {
     }
 
     private var statusCapsule: some View {
-        Text(model.removed ? "Removed from your Mac" : "Couldn't reload")
+        capsule(Text(model.removed ? "Removed from your Mac" : "Couldn't reload"))
+            .padding(.top, ViewerLayout.reloadInset)
+            .accessibilityAddTraits(.isStaticText)
+    }
+
+    private func capsule(_ content: some View) -> some View {
+        content
             .font(.caption)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(.thinMaterial, in: Capsule())
-            .padding(.top, ViewerLayout.reloadInset)
-            .accessibilityAddTraits(.isStaticText)
     }
 }
 
 /// Which trailing reader control stays on screen the longest.
 ///
-/// A lower priority moves into the overflow menu first. Headings stay the longest.
+/// A lower priority moves into the overflow menu first. Review stays the longest, because its badge is
+/// the count of what has been clipped, and headings are next.
 /// Reload is above the theme because it is the way to pick up an edit. The theme
 /// and scroll-to-top give up their slots before either of those.
 enum ReaderToolbarPriority {
-    static let headings = ToolbarItemVisibilityPriority.high
+    static let review = ToolbarItemVisibilityPriority.high
+    static let headings = ToolbarItemVisibilityPriority(lowerThan: review)
     static let reload = ToolbarItemVisibilityPriority(lowerThan: headings)
     static let theme = ToolbarItemVisibilityPriority(lowerThan: reload)
     static let scrollToTop = ToolbarItemVisibilityPriority(lowerThan: theme)

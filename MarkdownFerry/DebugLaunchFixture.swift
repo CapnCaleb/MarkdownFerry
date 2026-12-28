@@ -1,11 +1,14 @@
 #if DEBUG
 import FerryKit
 import Foundation
+import Network
 
 /// Launch arguments that put the reader in a known place, for screenshots. Release builds do not have this file.
 ///
 /// `simctl launch <device> com.caleb.markdownferry -MFOpenFixture <path> -MFTheme gridglow -MFScrollToHeading "Code"`
 /// `-MFOpenDiagram 1` opens the first diagram full screen, and `-MFDiagramZoom 1.5` zooms into its center.
+///
+/// `-MFMac "Office Mac,<device id>,<port>"` lists a server on this computer without Bonjour. Pairing is unchanged.
 ///
 /// Foundation puts launch arguments in the defaults' argument domain, which lasts for the process and is
 /// never written to disk. The file is read into memory the way a picked file is, and history does not record it.
@@ -34,6 +37,17 @@ enum DebugLaunchFixture {
         let scale = UserDefaults.standard.double(forKey: zoomKey)
         return scale > 0 ? scale : nil
     }
+
+    /// A server on the loopback address, for a simulator on the same computer.
+    static let macs: [DiscoveredMac] = {
+        let parts = (UserDefaults.standard.string(forKey: "MFMac") ?? "").split(separator: ",").map(String.init)
+        guard parts.count == 3, let id = UUID(uuidString: parts[1]), let port = NWEndpoint.Port(parts[2]) else { return [] }
+        return [DiscoveredMac(
+            deviceID: FerryDeviceID(rawValue: id),
+            name: parts[0],
+            endpoint: .hostPort(host: "127.0.0.1", port: port)
+        )]
+    }()
 
     private static var openedDiagram = false
 

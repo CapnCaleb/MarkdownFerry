@@ -141,6 +141,8 @@ struct MacLibraryView: View {
             "The Mac did not answer."
         case .wrongMac:
             "That was a different Mac."
+        case .version:
+            "This Mac has a different version of MarkdownFerry. Update both apps."
         }
     }
 }

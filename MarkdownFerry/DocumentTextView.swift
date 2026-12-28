@@ -6,7 +6,7 @@ struct DocumentTextView: View {
     var markdown: String
     var theme: DocumentTheme = .standard
     var chrome: ReadingChrome = .system
-    /// Empty until a later step supplies a selection action such as clip to agent.
+    /// What the reader adds to the selection menu.
     var selectionActions: [SelectionMenuAction] = []
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize

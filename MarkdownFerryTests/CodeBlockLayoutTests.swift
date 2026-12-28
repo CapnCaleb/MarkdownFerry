@@ -36,19 +36,6 @@ func aLongCodeLineStaysOneUnwrappedLine() throws {
     #expect(container.scrollView.contentSize.width > container.scrollView.bounds.width)
 }
 
-@Test
-@MainActor
-func copyingACodeBlockIncludesItsSource() throws {
-    let markdown = "Before\n\n```swift\nlet value = 1\n```\n\nAfter"
-    let rendered = RenderedMarkdown(markdown: markdown, theme: .standard)
-    let drawn = DocumentTextDrawing.attributedString(from: rendered, theme: .standard)
-    let copied = DocumentTextDrawing.copyingText(from: drawn, range: NSRange(location: 0, length: drawn.length))
-    #expect(copied.contains("Before"))
-    #expect(copied.contains("let value = 1"))
-    #expect(copied.contains("After"))
-    #expect(!copied.contains("\u{FFFC}"))
-}
-
 /// The reader once kept the space for a code block and never loaded its view, so the page was blank there.
 @Test
 @MainActor

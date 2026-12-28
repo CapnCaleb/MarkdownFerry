@@ -63,6 +63,10 @@ final class MacLibraryModel: DocumentChannel {
         try await link.fetch(id)
     }
 
+    func send(_ review: Review) async throws(FerryClientError) {
+        try await link.send(review)
+    }
+
     func watchNotices(_ handler: @escaping @MainActor (FerryDocumentNotice) -> Void) -> NoticeSubscription {
         let token = link.addNoticeHandler(handler)
         let link = link

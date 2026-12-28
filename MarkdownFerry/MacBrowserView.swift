@@ -11,11 +11,11 @@ struct MacBrowserView: View {
     var body: some View {
         NavigationSplitView {
             Group {
-                if session.browser.macs.isEmpty {
+                if session.macs.isEmpty {
                     emptyMacs
                 } else {
                     List(selection: $selection) {
-                        ForEach(session.browser.macs) { mac in
+                        ForEach(session.macs) { mac in
                             MacRow(mac: mac, paired: session.isPaired(mac.id))
                                 .tag(mac.id)
                         }
@@ -31,7 +31,7 @@ struct MacBrowserView: View {
 
     @ViewBuilder
     private var detail: some View {
-        if let selection, let mac = session.browser.macs.first(where: { $0.id == selection }) {
+        if let selection, let mac = session.macs.first(where: { $0.id == selection }) {
             MacLibraryLoader(mac: mac, session: session, opener: opener)
         } else if let selection, let model = session.existingLibrary(selection) {
             MacLibraryView(model: model, session: session, opener: opener)

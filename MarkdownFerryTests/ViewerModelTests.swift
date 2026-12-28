@@ -371,45 +371,6 @@ func anAddedDocumentDoesNotReplaceOpenText() async {
 
 @Test
 @MainActor
-func selectionMenuAddsActionsOnlyForANonEmptySelection() {
-    let clip = SelectionMenuAction(title: "Clip", systemImage: "doc.on.clipboard") { _ in }
-    #expect(SelectionMenu.actions(from: [], selectedText: "hello").isEmpty)
-    #expect(SelectionMenu.actions(from: [clip], selectedText: "").isEmpty)
-    #expect(SelectionMenu.actions(from: [clip], selectedText: "hello").map(\.title) == ["Clip"])
-}
-
-@Test
-@MainActor
-func selectionMenuDropsShareAndKeepsCopy() {
-    let copy = UIAction(title: "Copy") { _ in }
-    let share = UIMenu(title: "Share", identifier: .share, children: [
-        UIAction(title: "Save to Files") { _ in },
-    ])
-    let lookUp = UIAction(title: "Look Up") { _ in }
-    let clip = SelectionMenuAction(title: "Clip", systemImage: "doc.on.clipboard") { _ in }
-    let elements = SelectionMenu.menuElements(
-        suggested: [copy, share, lookUp],
-        extras: [clip],
-        selectedText: "hello"
-    )
-    #expect(elements.map(\.title) == ["Copy", "Look Up", "Clip"])
-
-    let nested = UIMenu(title: "More", children: [share, copy])
-    let unwrapped = SelectionMenu.menuElements(suggested: [nested], extras: [], selectedText: "hello")
-    let menu = unwrapped.first as? UIMenu
-    #expect(menu?.title == "More")
-    #expect(menu?.children.map(\.title) == ["Copy"])
-
-    let emptySelection = SelectionMenu.menuElements(
-        suggested: [copy, share],
-        extras: [clip],
-        selectedText: ""
-    )
-    #expect(emptySelection.map(\.title) == ["Copy"])
-}
-
-@Test
-@MainActor
 func aLocalFileStaysInMemoryAndIsGoneAfterRelaunch() async throws {
     let suite = "MarkdownFerryTests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -874,6 +835,7 @@ private func waitUntil(_ ready: () -> Bool) async {
 
 @MainActor
 private final class ScriptedChannel: DocumentChannel {
+    let macName = "Office Mac"
     var body: DocumentBody
     private(set) var fetches = 0
     private var handler: (@MainActor (FerryDocumentNotice) -> Void)?
@@ -887,6 +849,8 @@ private final class ScriptedChannel: DocumentChannel {
         guard id == body.id else { throw .notFound }
         return body
     }
+
+    func send(_ review: Review) async throws(FerryClientError) {}
 
     func watchNotices(_ handler: @escaping @MainActor (FerryDocumentNotice) -> Void) -> NoticeSubscription {
         self.handler = handler

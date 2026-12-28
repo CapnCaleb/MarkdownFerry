@@ -3,12 +3,14 @@ import Foundation
 import Observation
 import Synchronization
 
-/// A way for one window to fetch and hear about one document.
+/// A way for one window to fetch and hear about one document, and to send its review back.
 ///
 /// The production channel is the Mac's library. Tests pass their own.
 @MainActor
 protocol DocumentChannel: AnyObject {
+    var macName: String { get }
     func fetch(_ id: DocumentID) async throws(FerryClientError) -> DocumentBody
+    func send(_ review: Review) async throws(FerryClientError)
     func watchNotices(_ handler: @escaping @MainActor (FerryDocumentNotice) -> Void) -> NoticeSubscription
 }
 
@@ -33,6 +35,8 @@ final class DocumentWindowModel {
     }
 
     let windowID: DocumentWindowID?
+    /// This window's clips and notes. Another window on the same document has its own.
+    let review: ReviewModel
     private(set) var phase: Phase
     private(set) var title = "Document"
     private(set) var text: String?
@@ -59,9 +63,11 @@ final class DocumentWindowModel {
         windowID: DocumentWindowID?,
         documentID: DocumentID?,
         channel: (any DocumentChannel)?,
+        review: ReviewModel? = nil,
         preference: ReadingThemePreference = .standard
     ) {
         self.windowID = windowID
+        self.review = review ?? ReviewModel(channel: channel)
         self.documentID = documentID
         self.channel = channel
         self.preference = preference
@@ -84,9 +90,11 @@ final class DocumentWindowModel {
         windowID: DocumentWindowID,
         title: String,
         markdown: String,
+        review: ReviewModel? = nil,
         preference: ReadingThemePreference
     ) {
         self.windowID = windowID
+        self.review = review ?? ReviewModel(channel: nil)
         self.documentID = nil
         self.channel = nil
         self.preference = preference
@@ -100,6 +108,16 @@ final class DocumentWindowModel {
     func selectTheme(_ theme: ReadingTheme) {
         themeID = theme
         preference.identifier = theme
+    }
+
+    /// The document as it is on screen. Nil until there is text.
+    var reviewed: ReviewedDocument? {
+        text.map { ReviewedDocument(name: title, contentHash: ContentHash(of: $0)) }
+    }
+
+    func clip(_ quotes: [ReviewQuote]) {
+        guard let reviewed else { return }
+        review.clip(quotes, from: reviewed)
     }
 
     func loadIfNeeded() {

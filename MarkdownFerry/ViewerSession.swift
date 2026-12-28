@@ -26,6 +26,8 @@ final class ViewerSession {
     @ObservationIgnored private let themesOverride: ReadingThemePreference?
     @ObservationIgnored private var libraries: [FerryDeviceID: MacLibraryModel] = [:]
     @ObservationIgnored private var opens: [DocumentWindowID: OpenRequest] = [:]
+    /// Kept beside the opens, so a window the system tears down and builds again still has its review.
+    @ObservationIgnored private var reviews: [DocumentWindowID: ReviewModel] = [:]
 
     private struct OpenRequest {
         enum Source {
@@ -40,6 +42,15 @@ final class ViewerSession {
     static var inboxDirectory: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appending(path: "Inbox", directoryHint: .isDirectory)
+    }
+
+    /// Macs on the network. A Debug build can add one named in its launch arguments.
+    var macs: [DiscoveredMac] {
+        #if DEBUG
+        browser.macs + DebugLaunchFixture.macs
+        #else
+        browser.macs
+        #endif
     }
 
     var pairingAvailable: Bool { pairing != nil }
@@ -145,13 +156,21 @@ final class ViewerSession {
         return id
     }
 
-    /// Drops the text kept for a document the reader closed inside this scene.
+    /// Drops the text and the review kept for a document the reader closed inside this scene.
     ///
     /// An iPad window is not released here. Its text stays for this process so that
     /// window can be built again. A model made for `windowID` after this is the gone state.
     /// This does not record history.
     func releaseWindow(_ windowID: DocumentWindowID) {
         opens.removeValue(forKey: windowID)
+        reviews.removeValue(forKey: windowID)
+    }
+
+    private func review(for windowID: DocumentWindowID, channel: (any DocumentChannel)?) -> ReviewModel {
+        if let existing = reviews[windowID] { return existing }
+        let review = ReviewModel(channel: channel)
+        reviews[windowID] = review
+        return review
     }
 
     /// A window the user opened in this process, or a restored window with nothing to show.
@@ -170,6 +189,7 @@ final class ViewerSession {
                 windowID: windowID,
                 documentID: documentID,
                 channel: library,
+                review: review(for: windowID, channel: library),
                 preference: themes
             )
         case .local(let title, let markdown):
@@ -177,6 +197,7 @@ final class ViewerSession {
                 windowID: windowID,
                 title: title,
                 markdown: markdown,
+                review: review(for: windowID, channel: nil),
                 preference: themes
             )
         }

@@ -9,16 +9,19 @@ class HostedBlockAttachment: NSTextAttachment {
     /// `public.data` is a system type. The contents are still one placeholder byte, not the source.
     static let fileType = "public.data"
 
-    /// What a copy of the document puts in place of the block.
+    /// What a clip of the document quotes in place of the block.
     let source: String
+    /// The fence tag that goes with the source.
+    let language: String?
 
     private static let registerViewProvider: Void = {
         NSTextAttachment.registerViewProviderClass(HostedBlockViewProvider.self, forFileType: fileType)
     }()
 
-    init(source: String) {
+    init(source: String, language: String?) {
         _ = Self.registerViewProvider
         self.source = source
+        self.language = language
         super.init(data: nil, ofType: nil)
         allowsTextAttachmentView = true
         lineLayoutPadding = 0
@@ -117,7 +120,7 @@ final class CodeBlockAttachment: HostedBlockAttachment {
         laidOutText = Self.highlighted(block, theme: theme, font: codeFont)
         codeBackground = DocumentTextDrawing.uiColor(theme.codeBackground)
         captionColor = DocumentTextDrawing.uiColor(theme.codeSyntax.color(for: .comment))
-        super.init(source: block.source)
+        super.init(source: block.source, language: block.fenceTag)
     }
 
     required init?(coder: NSCoder) {
@@ -214,6 +217,7 @@ final class CodeBlockAttachment: HostedBlockAttachment {
 final class CodeBlockContainerView: HostedBlockView, UITextViewDelegate, UITextDragDelegate {
     let scrollView: CodeBlockScrollView
     let textView: CodeBlockTextView
+    private let language: String?
     private let captionLabel: UILabel?
 
     init(attachment: CodeBlockAttachment) {
@@ -221,6 +225,7 @@ final class CodeBlockContainerView: HostedBlockView, UITextViewDelegate, UITextD
         let textView = CodeBlockTextView(text: attachment.laidOutText, longestLineWidth: attachment.longestLineWidth)
         self.scrollView = scrollView
         self.textView = textView
+        language = attachment.language
         if let caption = attachment.caption {
             let label = UILabel()
             label.text = caption
@@ -272,8 +277,24 @@ final class CodeBlockContainerView: HostedBlockView, UITextViewDelegate, UITextD
         editMenuForTextInRanges ranges: [NSValue],
         suggestedActions: [UIMenuElement]
     ) -> UIMenu? {
-        guard ranges.contains(where: { $0.rangeValue.length > 0 }) else { return nil }
-        return UIMenu(children: suggestedActions.compactMap { SelectionMenu.withoutExport($0) })
+        let text = (textView.text ?? "") as NSString
+        return SelectionMenu.menu(
+            in: textView,
+            quotes: ranges.map(\.rangeValue)
+                .filter { $0.location != NSNotFound && NSMaxRange($0) <= text.length }
+                .compactMap { ReviewQuote.code(text.substring(with: $0), language: language).trimmed },
+            suggested: suggestedActions,
+            actions: enclosingDocument?.selectionActions ?? []
+        )
+    }
+
+    private var enclosingDocument: FerryTextView? {
+        var view = superview
+        while let current = view {
+            if let document = current as? FerryTextView { return document }
+            view = current.superview
+        }
+        return nil
     }
 
     func textDraggableView(
@@ -318,7 +339,7 @@ final class CodeBlockScrollView: UIScrollView {
     }
 }
 
-/// Non-scrolling code text. Copy stays on this device. The block does not offer the document's extra selection actions.
+/// Non-scrolling code text.
 final class CodeBlockTextView: UITextView {
     let longestLineWidth: CGFloat
 
@@ -360,10 +381,7 @@ final class CodeBlockTextView: UITextView {
         super.layoutSubviews()
     }
 
-    override func copy(_ sender: Any?) {
-        guard let text = text as NSString? else { return }
-        let range = selectedRange
-        guard range.length > 0, NSMaxRange(range) <= text.length else { return }
-        UIPasteboard.general.setObjects([text.substring(with: range)], localOnly: true, expirationDate: nil)
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        SelectionMenu.allows(action) && super.canPerformAction(action, withSender: sender)
     }
 }
