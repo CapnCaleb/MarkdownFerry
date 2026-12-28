@@ -59,6 +59,8 @@ final class CodeBlockAttachment: NSTextAttachment {
         nil
     }
 
+    /// The provider answers for the size. Do not override `attachmentBounds(for:attributes:...)` on the
+    /// attachment: TextKit 2 then reserves the space, treats the attachment as an image, and never loads the view.
     override func viewProvider(
         for parentView: UIView?,
         location: any NSTextLocation,
@@ -70,44 +72,8 @@ final class CodeBlockAttachment: NSTextAttachment {
             textLayoutManager: textContainer?.textLayoutManager,
             location: location
         )
-        provider.tracksTextAttachmentViewBounds = false
+        provider.tracksTextAttachmentViewBounds = true
         return provider
-    }
-
-    override func attachmentBounds(
-        for attributes: [NSAttributedString.Key: Any],
-        location: any NSTextLocation,
-        textContainer: NSTextContainer?,
-        proposedLineFragment: CGRect,
-        position: CGPoint
-    ) -> CGRect {
-        layoutBounds(proposedWidth: proposedLineFragment.width)
-    }
-
-    override func attachmentBounds(
-        for textContainer: NSTextContainer?,
-        proposedLineFragment lineFrag: CGRect,
-        glyphPosition position: CGPoint,
-        characterIndex charIndex: Int
-    ) -> CGRect {
-        layoutBounds(proposedWidth: lineFrag.width)
-    }
-
-    override func image(
-        for bounds: CGRect,
-        attributes: [NSAttributedString.Key: Any],
-        location: any NSTextLocation,
-        textContainer: NSTextContainer?
-    ) -> UIImage? {
-        nil
-    }
-
-    override func image(
-        forBounds imageBounds: CGRect,
-        textContainer: NSTextContainer?,
-        characterIndex charIndex: Int
-    ) -> UIImage? {
-        nil
     }
 
     /// Width is the line the document offered. The origin sits on the font baseline.
@@ -147,6 +113,12 @@ final class CodeBlockAttachment: NSTextAttachment {
         return widest
     }
 
+    /// Dynamic Type fonts carry leading that TextKit adds to every line and `lineHeight` leaves out.
+    /// Without it a long block loses its last lines.
+    private static func lineHeight(of font: UIFont) -> CGFloat {
+        font.lineHeight + max(font.leading, 0)
+    }
+
     private static func height(
         lineCount: Int,
         codeFont: UIFont,
@@ -154,7 +126,7 @@ final class CodeBlockAttachment: NSTextAttachment {
         showsCaption: Bool
     ) -> CGFloat {
         var height = ViewerLayout.codeBlockInset * 2
-        height += codeFont.lineHeight * CGFloat(max(lineCount, 1))
+        height += lineHeight(of: codeFont) * CGFloat(max(lineCount, 1))
         if showsCaption {
             height += captionFont.lineHeight + ViewerLayout.captionSpacing
         }
@@ -190,9 +162,21 @@ final class CodeBlockAttachment: NSTextAttachment {
     }
 }
 
+/// Hosts the block's view and sizes it. TextKit asks for the bounds here because
+/// `tracksTextAttachmentViewBounds` is on. The answer is arithmetic, so it does not load the view.
 final class CodeBlockViewProvider: NSTextAttachmentViewProvider {
+    override func attachmentBounds(
+        for attributes: [NSAttributedString.Key: Any],
+        location: any NSTextLocation,
+        textContainer: NSTextContainer?,
+        proposedLineFragment: CGRect,
+        position: CGPoint
+    ) -> CGRect {
+        guard let code = textAttachment as? CodeBlockAttachment else { return .zero }
+        return code.layoutBounds(proposedWidth: proposedLineFragment.width - position.x)
+    }
+
     override func loadView() {
-        tracksTextAttachmentViewBounds = false
         guard let code = textAttachment as? CodeBlockAttachment else {
             view = UIView()
             return

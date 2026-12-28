@@ -82,6 +82,13 @@ struct DocumentTextView: View {
                 showingOutline = false
             }
         }
+        #if DEBUG
+        .task {
+            guard let title = DebugLaunchFixture.headingTitle,
+                  let heading = rendered.outline.first(where: { $0.title == title }) else { return }
+            scheduleJump(to: heading.anchor)
+        }
+        #endif
     }
 
     private func jumpToTop() {

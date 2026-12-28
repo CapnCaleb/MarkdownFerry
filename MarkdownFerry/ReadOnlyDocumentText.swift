@@ -439,6 +439,9 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
 
         /// Top of the layout fragment, in content coordinates. The fragment frame is in the
         /// text container's coordinates, and the container sits below `textContainerInset`.
+        ///
+        /// Everything above the offset is laid out first. TextKit 2 only estimates the height of text it
+        /// has not laid out, and it guesses one line for a code block, so a heading's place would be wrong.
         private func fragmentTop(atUTF16 utf16: Int, in textView: UITextView) -> CGFloat? {
             guard let layoutManager = textView.textLayoutManager,
                   let content = layoutManager.textContentManager,
@@ -446,7 +449,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
                 return nil
             }
             if let end = content.location(location, offsetBy: 1),
-               let range = NSTextRange(location: location, end: end) {
+               let range = NSTextRange(location: content.documentRange.location, end: end) {
                 layoutManager.ensureLayout(for: range)
             }
             guard let fragment = layoutManager.textLayoutFragment(for: location) else { return nil }

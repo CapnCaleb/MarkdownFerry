@@ -25,6 +25,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry/DocumentTextView.swift` | Document body: rendered markdown, the heading list, scroll to top, and jump requests. |
 | `MarkdownFerry/ReadOnlyDocumentText.swift` | Read-only TextKit 2 text view, theme drawing, the top content inset, scroll placement, and the selection menu. A code block in a copy is its source. Copy stays on this device. Share and drag-out do not. |
 | `MarkdownFerry/CodeBlockAttachment.swift` | One code block as a non-wrapping, horizontally scrolling text view. Highlight colors are applied when the attachment is created. |
+| `MarkdownFerry/DebugLaunchFixture.swift` | Debug builds only. Launch arguments that open a file in the reader with a theme and a heading, for screenshots. |
 | `MarkdownFerry/Assets.xcassets` | Viewer asset catalog. |
 
 ## MarkdownFerryServer (macOS menu bar)
@@ -47,7 +48,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | File | Job |
 | --- | --- |
 | `MarkdownFerryTests/ViewerModelTests.swift` | Lifetime tests for the viewer screen models, the in-memory window rules, local files, per-window themes, history, and which scene an open uses. |
-| `MarkdownFerryTests/CodeBlockLayoutTests.swift` | A long code line stays one line, and copying a block includes its source. |
+| `MarkdownFerryTests/CodeBlockLayoutTests.swift` | A long code line stays one line, copying a block includes its source, and the reader hosts each block at its full height with the text below it. |
 
 ## FerryKit
 

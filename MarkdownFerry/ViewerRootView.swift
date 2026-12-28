@@ -67,6 +67,12 @@ struct ViewerRootView: View {
         } message: {
             Text(importError?.description ?? "")
         }
+        #if DEBUG
+        .task {
+            guard opener.presented == nil, let windowID = DebugLaunchFixture.open(in: session) else { return }
+            open(windowID)
+        }
+        #endif
     }
 
     private func openImported(_ url: URL) {
