@@ -137,7 +137,6 @@ Each file has one owner and one job. Change a file only to do that job.
 
 | File | Job |
 | --- | --- |
-| `MarkdownFerry.xcworkspace` | Holds the Xcode project and the FerryKit package. |
 | `MarkdownFerry.xcodeproj/project.xcproj` | App targets, the FerryKit dependency, and build settings. |
 | `MarkdownFerry.xcodeproj/xcshareddata/xcschemes/MarkdownFerry.xcscheme` | Builds, tests, and runs the viewer. |
 | `MarkdownFerry.xcodeproj/xcshareddata/xcschemes/MarkdownFerryServer.xcscheme` | Builds, tests, and runs the menu bar server. |

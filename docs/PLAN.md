@@ -13,7 +13,7 @@
 - Agents work on a named branch per step and never commit to main. Each step ends with a clean `xcodebuild` build and test run.
 
 ## Shape
-- `MarkdownFerry.xcworkspace` holding the project and the local package.
+- `MarkdownFerry.xcodeproj` holding the apps and the local package.
 - Targets: `MarkdownFerry` (iOS/iPadOS viewer) and `MarkdownFerryServer` (macOS).
 - Local package `FerryKit`: shared message types and framing, discovery, pairing and trust, the viewer's in-memory doc store and outline parsing, and the history of opened names.
 

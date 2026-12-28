@@ -36,13 +36,13 @@ A fenced block tagged `mermaid` is drawn as a diagram in the document's theme. T
 
 ## Build and run
 
-Open `MarkdownFerry.xcworkspace` in Xcode. The viewer scheme is `MarkdownFerry`. The menu bar scheme is `MarkdownFerryServer`. Both need the iOS 27 and macOS 27 SDKs.
+Open `MarkdownFerry.xcodeproj` in Xcode. The viewer scheme is `MarkdownFerry`. The menu bar scheme is `MarkdownFerryServer`. Both need the iOS 27 and macOS 27 SDKs.
 
 From the repo root:
 
 ```sh
-xcodebuild -workspace MarkdownFerry.xcworkspace -scheme MarkdownFerry -destination 'generic/platform=iOS Simulator' build
-xcodebuild -workspace MarkdownFerry.xcworkspace -scheme MarkdownFerryServer -destination 'platform=macOS' build
+xcodebuild -project MarkdownFerry.xcodeproj -scheme MarkdownFerry -destination 'generic/platform=iOS Simulator' build
+xcodebuild -project MarkdownFerry.xcodeproj -scheme MarkdownFerryServer -destination 'platform=macOS' build
 ```
 
 Run the viewer on an iPhone or iPad simulator, and run the menu bar app on this Mac. FerryKit's tests are `swift test` inside `FerryKit`.
@@ -82,7 +82,7 @@ The way diagrams are drawn was informed by [MarkEdit](https://github.com/MarkEdi
 - Leave the Mac app running with no file dropped and no phone connected. Its CPU should stay at idle. There is no timer and no polling loop.
 - Instruments. A 12 second headless Leaks trace of the Debug app (`xcrun xctrace record --template Leaks --time-limit 12s --no-prompt --launch -- MarkdownFerryServer.app`) finished with one snapshot and an empty class map: no leaked objects. Before release, repeat that on the Release build in the Instruments app, because `xctrace export` on Instruments 27 does not list the Leaks table and an Allocations growth check is easier there:
 
-  1. Build the Release app: `xcodebuild -workspace MarkdownFerry.xcworkspace -scheme MarkdownFerryServer -configuration Release -destination 'platform=macOS' build`
+  1. Build the Release app: `xcodebuild -project MarkdownFerry.xcodeproj -scheme MarkdownFerryServer -configuration Release -destination 'platform=macOS' build`
   2. In Xcode, choose Product → Show Build Folder in Finder, and open `Build/Products/Release/MarkdownFerryServer.app`.
   3. Quit any copy of MarkdownFerryServer that is already running.
   4. Open Instruments, choose the Leaks template, set the target to that Release app, record for about 20 seconds while the window is idle, and stop.

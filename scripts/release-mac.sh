@@ -63,7 +63,7 @@ cat > "${plist}" <<EOF
 EOF
 
 xcodebuild \
-  -workspace "${root}/MarkdownFerry.xcworkspace" \
+  -project "${root}/MarkdownFerry.xcodeproj" \
   -scheme MarkdownFerryServer \
   -configuration Release \
   -destination "generic/platform=macOS" \
