@@ -17,6 +17,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry/MacBrowserView.swift` | Discovered Macs and the selected Mac's library. |
 | `MarkdownFerry/MacLibraryModel.swift` | Screen model for one Mac: connect, passcode, document list, unpair. |
 | `MarkdownFerry/MacLibraryView.swift` | One Mac's documents, passcode prompt, and unpair. |
+| `MarkdownFerry/DocumentRowLabel.swift` | One row of that list: name, date or relative time, and subfolder. |
 | `MarkdownFerry/PasscodeEntryView.swift` | The six-digit code the Mac is showing. |
 | `MarkdownFerry/DocumentWindowID.swift` | Window identifier. It is not the document text. |
 | `MarkdownFerry/DocumentWindowModel.swift` | Screen model for one document window: fetch, a file already in memory, its review, reload offer, the gone state, and the theme captured at open. |
@@ -42,19 +43,24 @@ Each file has one owner and one job. Change a file only to do that job.
 | File | Job |
 | --- | --- |
 | `MarkdownFerryServer/MarkdownFerryServerApp.swift` | Menu bar window, hidden Dock icon, and the server window scene. |
-| `MarkdownFerryServer/ServerWindowView.swift` | Server window: vended files, received reviews, trusted devices, and the drop target. Renders no markdown. |
+| `MarkdownFerryServer/ServerWindowView.swift` | Server window: vended files, watched folders, received reviews, trusted devices, and the drop target. Renders no markdown. |
 | `MarkdownFerryServer/ServerDocumentsView.swift` | Vended-file list, remove controls, and the import button. |
 | `MarkdownFerryServer/ServerDevicesView.swift` | Current passcode and the trusted-device list with unpair. Shows a hello name when it has one. |
 | `MarkdownFerryServer/ServerDocuments.swift` | Screen model for the vended-file list. Bookmarks stay in memory. |
+| `MarkdownFerryServer/ServerFolders.swift` | Screen model for the watched folders: watch, stop, reveal, and remembering them. |
+| `MarkdownFerryServer/ServerFoldersView.swift` | Watched-folder rows and the Watch Folder button. |
+| `MarkdownFerryServer/WatchedFolderStore.swift` | Folder ids and bookmarks in UserDefaults. No file names. |
+| `MarkdownFerryServer/ServerDrop.swift` | Sorts a drop on the window into files to vend and folders to watch. |
 | `MarkdownFerryServer/ServerDevices.swift` | Screen model for the passcode and trusted devices, named from hello. |
 | `MarkdownFerryServer/ServerReviews.swift` | Screen model for the reviews received since launch, and the file a row drags out. |
 | `MarkdownFerryServer/ServerReviewsView.swift` | Received-review rows, drag-out, and the save, reveal, and remove menu. |
 | `MarkdownFerryServer/ReviewArrivalNotice.swift` | The quiet notification for a received review. |
-| `MarkdownFerryServer/DebugServerFixture.swift` | Debug builds only. A vended document, in-memory pairing keys, and a picture of the window, from launch arguments. |
+| `MarkdownFerryServer/DebugServerFixture.swift` | Debug builds only. A vended document, drops and stops from a named pasteboard, in-memory pairing keys, and a picture of the window, from launch arguments. |
 | `MarkdownFerryServer/ServerSession.swift` | Pairing, Bonjour, document sessions, and handing a received review to its model. Admitted connections stay open. A handshake does not keep the session alive. |
 | `MarkdownFerryServer/VendedFileRules.swift` | Which files can be vended, and how a row names them. |
 | `MarkdownFerryServer/Assets.xcassets` | Server asset catalog. |
 | `MarkdownFerryServerTests/ServerModelTests.swift` | Lifetime tests for the three screen models, and file-kind checks. |
+| `MarkdownFerryServerTests/ServerFoldersTests.swift` | Watching, relaunch, unavailable folders, a mixed drop on the real window, and the model's lifetime. |
 | `MarkdownFerryServerTests/ServerReviewsTests.swift` | Receiving, saving, copying, removing, and dragging a review, and the model's lifetime. |
 
 ## MarkdownFerryTests
@@ -80,6 +86,8 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/LengthPrefixFramer.swift` | `NWProtocolFramer` that splits and joins frames. |
 | `FerryKit/Sources/FerryKit/FerryTransport.swift` | Inserts the framer above a caller-supplied parameter stack. |
 | `FerryKit/Sources/FerryKit/DocumentIdentity.swift` | Server-assigned document id and SHA-256 content hash. |
+| `FerryKit/Sources/FerryKit/DocumentOrigin.swift` | Watched-folder id, and whether a document was dropped or found in a folder. |
+| `FerryKit/Sources/FerryKit/DocumentSection.swift` | Groups and sorts a Mac's listings for the viewer. |
 | `FerryKit/Sources/FerryKit/FerryMessage.swift` | Message types and their Codable fields. |
 | `FerryKit/Sources/FerryKit/FerryMessageCodec.swift` | Encodes and decodes one message payload. |
 | `FerryKit/Sources/FerryKit/FerryConnection.swift` | Sends and receives typed messages on an `NWConnection`. |
@@ -91,7 +99,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/FerryPairing.swift` | Passcode, TLS pre-shared keys without session resumption, trust, device name, and unpair. |
 | `FerryKit/Sources/FerryKit/FerryAdvertiser.swift` | Advertises the Mac and accepts connections. Cancels the listener when released. |
 | `FerryKit/Sources/FerryKit/FerryBrowser.swift` | Browses for Macs and reads their device ids. Cancels the browser when released. |
-| `FerryKit/Sources/FerryKit/VendedFileSource.swift` | Read and watch seam for one vended file. |
+| `FerryKit/Sources/FerryKit/VendedFileSource.swift` | Read and watch seams for one vended file. |
 | `FerryKit/Sources/FerryKit/VendedDocumentRegistry.swift` | In-memory vended-document list, fresh reads, and added, changed, and removed events. |
 | `FerryKit/Sources/FerryKit/DocumentTheme.swift` | Reading themes: semantic and fixed colors, code token colors, Dynamic Type text styles, and the theme identifier. |
 | `FerryKit/Sources/FerryKit/CodeSyntax.swift` | Fence-language aliases, the mermaid mark, and the one-pass code tokenizer. |
@@ -101,6 +109,11 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/MarkdownPresentation.swift` | Per-run style attribute the viewer turns into a system font, color, and optional heading shadow. |
 | `FerryKit/Sources/FerryKit/RenderedMarkdown.swift` | Parses markdown into an attributed string, one character per code block, and a heading outline. |
 | `FerryKit/Sources/FerryKit/SecurityScopedFileSource.swift` | macOS bookmark, fresh read, and file-system watch for one vended file. |
+| `FerryKit/Sources/FerryKit/FolderBookmark.swift` | macOS read-only bookmark of a watched folder. It can be saved. |
+| `FerryKit/Sources/FerryKit/FolderScanner.swift` | macOS folder naming, the recursive markdown scan, and reading one watched file. Writes nothing. |
+| `FerryKit/Sources/FerryKit/FolderEventStream.swift` | macOS FSEvents stream, and which events matter. |
+| `FerryKit/Sources/FerryKit/FolderWatcher.swift` | macOS debounced scans of one folder, its sandbox access, and following a move. |
+| `FerryKit/Sources/FerryKit/FolderVendor.swift` | macOS: keeps the registry in step with one watched folder. |
 | `FerryKit/Sources/FerryKit/LocalMarkdownFile.swift` | One-shot read of a markdown file into memory. No bookmark. An inbox copy is deleted. |
 | `FerryKit/Sources/FerryKit/OpenHistory.swift` | Opened names: one row per computer and file name, newest first, and filtering. |
 | `FerryKit/Sources/FerryKit/OpenHistoryStore.swift` | Reads and writes the history file. The file is names and dates only. |
@@ -120,6 +133,8 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Tests/FerryKitTests/DiscoveryTests.swift` | Service name, TXT record, passcode shape, and device id. |
 | `FerryKit/Tests/FerryKitTests/PairingTests.swift` | Passcode TLS, stored-key reconnect, device name, and unpair over loopback. |
 | `FerryKit/Tests/FerryKitTests/VendedDocumentTests.swift` | Fresh reads, change notices, bookmark watches, and a watched file that is released. |
+| `FerryKit/Tests/FerryKitTests/FolderTests.swift` | Folder names, scans, which events matter, live watching, moves, deletion, and the watcher's lifetime. |
+| `FerryKit/Tests/FerryKitTests/DocumentSectionTests.swift` | Sections, their order, and newest first. |
 | `FerryKit/Tests/FerryKitTests/DocumentServerTests.swift` | List, fetch, notices, hello names, a connection that stays open after pairing, and a server released while it is serving. |
 | `FerryKit/Tests/FerryKitTests/DocumentClientTests.swift` | Viewer list, fetch, notices, a trusted reconnect, and a client released while it is reading. |
 | `FerryKit/Tests/FerryKitTests/ReviewTests.swift` | The draft, the markdown format, file names, and the reviews folder. |

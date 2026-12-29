@@ -1,6 +1,6 @@
 # MarkdownFerry
 
-MarkdownFerry is two apps. The Mac app sits in the menu bar. Drag a markdown or plain-text file onto its window and it vends that file to a paired iPhone or iPad. The viewer finds the Mac on the local network and lists those files. On iPhone a document opens inside the app. On iPad it opens in its own window. History lists the names of files you have opened, under the computer they came from. The text stays in memory. Clip passages as you read, add notes, and send the review back to the Mac as a markdown file. The Mac app never renders markdown.
+MarkdownFerry is two apps. The Mac app sits in the menu bar. Drag a markdown or plain-text file onto its window and it vends that file to a paired iPhone or iPad. It can also watch a folder, such as a project's `.ferry`, and vend the markdown in it as it changes. The viewer finds the Mac on the local network and lists those files. On iPhone a document opens inside the app. On iPad it opens in its own window. History lists the names of files you have opened, under the computer they came from. The text stays in memory. Clip passages as you read, add notes, and send the review back to the Mac as a markdown file. The Mac app never renders markdown.
 
 The Mac app is signed with a Developer ID and notarized. It is not on the App Store. The iPhone and iPad app is free and open source.
 
@@ -17,6 +17,16 @@ While a document window is inactive or in the background, that window covers the
 A review is your clips and notes. It is in memory on the iPhone or iPad, like the document, and a force-quit drops it. It leaves the device only when you send it: to the Mac the document came from, over the paired connection, or through the share sheet for a file opened on the device. The Mac saves it as a file.
 
 This is meant to be a good citizen, not a high-security vault.
+
+The Mac app remembers which folders it watches. It never writes into them.
+
+## Watched folders
+
+Point the Mac at a folder where plans and docs are written, by you or by an agent. Click Watch Folder, or drop the folder on the window. A folder named `.ferry` at a project's root is the usual place, and it is listed under the project's name. Any other folder works and is listed under its own name.
+
+`.md` and `.markdown` files are vended, including those in subfolders. Hidden files, hidden subfolders, packages, and symbolic links are skipped. On the phone each folder is a section, newest modified first, and it updates as files are added, edited, and deleted. Files dropped by hand are in their own section.
+
+Folders are watched again when the app is reopened. Each row has buttons to show the folder in Finder and to stop watching. A folder that is moved is followed. One that is deleted, or on a disk that is not connected, is marked unavailable. Details are in `docs/decisions/0022-watched-folders.md`.
 
 ## Reviews
 
@@ -52,7 +62,7 @@ The first time each app looks at the local network, the system asks for permissi
 ## Pair
 
 1. Launch MarkdownFerryServer. Its window shows a six-digit code. The Dock icon stays hidden. Click the menu bar item to open the same window.
-2. Drag `.md`, `.markdown`, `.txt`, or `.text` files onto that window, or use Add. Each row can be removed. The app reads the file again on every request, so a save on disk is what the phone sees next.
+2. Drag `.md`, `.markdown`, `.txt`, or `.text` files onto that window, or use Add. Each row can be removed. The app reads the file again on every request, so a save on disk is what the phone sees next. Use Watch Folder, or drop a folder, to vend all of its markdown.
 3. Launch MarkdownFerry on the iPhone or iPad. It opens on History. The Macs tab lists Macs on the network. Select one and type the code.
 4. Open a document from the Mac. On iPhone it fills the app. On iPad it gets its own window. Its name is added under that Mac on History. Open it again and the viewer fetches the latest copy. Pull to refresh the Mac's list, or bring the library back to the foreground. History keeps one row per file name on that Mac, newest first.
 5. The plus button on History opens a markdown or plain-text file on this device. It is read into memory. On iPhone it fills the app, and the close button dismisses it. On iPad it opens in its own window. The name is listed under On This iPhone or On This iPad. Open In does the same, including when Files launches the app. The viewer does not keep a bookmark. The reader toolbar has Review, the heading list, the theme, and scroll to top. Review stays visible the longest, then the heading list. Theme and scroll to top move into the overflow menu when the bar is short. Reload appears there when the Mac has a newer copy.

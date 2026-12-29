@@ -1,7 +1,7 @@
 # MarkdownFerry build plan
 
 ## What it is
-- **Mac app (server only):** a menu bar item you drag `.md` files onto. Its window just lists the docs being vended, each with a quick remove. It holds any number of docs and hands the latest copy of each to paired devices on request. It reads the file fresh on every request, so edits on disk are picked up without reimporting. It never renders markdown. Signed with Developer ID and notarized, not on the App Store.
+- **Mac app (server only):** a menu bar item you drag `.md` files onto, or point at folders to watch. Its window just lists the docs being vended and the watched folders, each with a quick remove. It holds any number of docs and hands the latest copy of each to paired devices on request. It reads the file fresh on every request, so edits on disk are picked up without reimporting. It never renders markdown. Signed with Developer ID and notarized, not on the App Store.
 - **iOS/iPadOS app (viewer):** finds the Mac on the local network, pairs once with a passcode, lists the Mac's docs, and opens each one in memory only. It can also open local files under the same rules. History lists file names by computer. Clips and notes make a review that goes back to the Mac. Multi-window, header outline navigation, a few themes. Free and open source.
 
 ## Ground rules (project rules win over general preferences)
@@ -19,7 +19,7 @@
 
 ## Steps (one headless agent run each)
 
-The first ten steps are done. Later follow-ups are recorded in decisions 0011 to 0017.
+The first ten steps are done. Later follow-ups are recorded in decisions 0011 to 0022.
 
 1. **Scaffold.** Done. Workspace, the two app targets, the `FerryKit` package with test target, `docs/ownership.md`, `docs/decisions/`. Both apps build and launch to an empty screen.
 2. **Protocol.** Done. Message types (hello, list docs, fetch doc, doc changed), length-prefixed framing over Network.framework, doc identity plus content hash for versions. Unit tests over an in-process loopback.
@@ -36,3 +36,4 @@ The first ten steps are done. Later follow-ups are recorded in decisions 0011 to
 
 15. **Review mode.** Done. Clip replaces Copy. Each document window has a review of clips and notes. It goes back to the document's Mac over the paired connection, or through the share sheet for a local file. The Mac saves it in Documents and lists it. See `docs/decisions/0018-review-mode.md`, `0019-review-message.md`, and `0020-received-reviews.md`.
 16. **Pairing on the Mac.** Done. The Mac app keeps its pairing keys in the login keychain, which needs no provisioning profile, and is signed by the team. The separate workspace is gone. See `docs/decisions/0021-mac-login-keychain.md`.
+17. **Watched folders.** Done. The Mac watches any folder, such as a project's `.ferry`, and vends its markdown live. The phone shows a section per folder, newest modified first. Protocol version 3. See `docs/decisions/0022-watched-folders.md`.
