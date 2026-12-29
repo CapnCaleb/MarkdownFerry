@@ -44,7 +44,7 @@ struct MacBrowserView: View {
         } else {
             ContentUnavailableView(
                 "Select a Mac",
-                systemImage: "desktopcomputer",
+                image: "FerryIcon",
                 description: Text("Macs on your network are listed here.")
             )
         }
@@ -62,7 +62,7 @@ struct MacBrowserView: View {
         case .ready:
             ContentUnavailableView(
                 "No Macs",
-                systemImage: "desktopcomputer",
+                image: "FerryIcon",
                 description: Text("Open MarkdownFerry on your Mac.")
             )
         case .idle:

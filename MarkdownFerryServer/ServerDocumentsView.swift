@@ -22,9 +22,10 @@ struct ServerDocumentsView: View {
 
             if documents.documents.isEmpty {
                 VStack(spacing: ServerLayout.rowSpacing) {
-                    Image(systemName: "doc.text")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
+                    Image(nsImage: NSApplication.shared.applicationIconImage)
+                        .resizable()
+                        .frame(width: ServerLayout.emptyIconSize, height: ServerLayout.emptyIconSize)
+                        .accessibilityHidden(true)
                     Text("No documents")
                         .font(.headline)
                     Text("Drop markdown or plain text here, or click Add.")
