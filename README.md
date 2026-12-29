@@ -55,13 +55,15 @@ xcodebuild -project MarkdownFerry.xcodeproj -scheme MarkdownFerry -destination '
 xcodebuild -project MarkdownFerry.xcodeproj -scheme MarkdownFerryServer -destination 'platform=macOS' build
 ```
 
+Both apps take their icon from `MarkdownFerry.icon`. Open it in Icon Composer to change it, then follow `docs/decisions/0023-app-icon.md`.
+
 Run the viewer on an iPhone or iPad simulator, and run the menu bar app on this Mac. FerryKit's tests are `swift test` inside `FerryKit`.
 
 The first time each app looks at the local network, the system asks for permission. Both apps declare that use.
 
 ## Pair
 
-1. Launch MarkdownFerryServer. Its window shows a six-digit code. The Dock icon stays hidden. Click the menu bar item to open the same window.
+1. Launch MarkdownFerryServer. Its window shows a six-digit code. The Dock icon stays hidden. Click the ferry in the menu bar to open the same window.
 2. Drag `.md`, `.markdown`, `.txt`, or `.text` files onto that window, or use Add. Each row can be removed. The app reads the file again on every request, so a save on disk is what the phone sees next. Use Watch Folder, or drop a folder, to vend all of its markdown.
 3. Launch MarkdownFerry on the iPhone or iPad. It opens on History. The Macs tab lists Macs on the network. Select one and type the code.
 4. Open a document from the Mac. On iPhone it fills the app. On iPad it gets its own window. Its name is added under that Mac on History. Open it again and the viewer fetches the latest copy. Pull to refresh the Mac's list, or bring the library back to the foreground. History keeps one row per file name on that Mac, newest first.

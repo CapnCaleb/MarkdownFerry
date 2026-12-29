@@ -2,6 +2,12 @@
 
 Each file has one owner and one job. Change a file only to do that job.
 
+## Shared by both apps
+
+| File | Job |
+| --- | --- |
+| `MarkdownFerry.icon` | The icon of both apps, in every appearance. Edit it in Icon Composer. See `docs/decisions/0023-app-icon.md`. |
+
 ## MarkdownFerry (iOS/iPadOS viewer)
 
 | File | Job |
@@ -36,13 +42,13 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry/DiagramZoomView.swift` | One diagram full screen: pinch, drag, double-tap, and close. |
 | `MarkdownFerry/Mermaid/` | mermaid.min.js 13.0.0, unmodified, without the ELK layout engine, and its license. |
 | `MarkdownFerry/DebugLaunchFixture.swift` | Debug builds only. Launch arguments that open a file in the reader with a theme, a heading, and a diagram, for screenshots, and that list a server at a loopback port. |
-| `MarkdownFerry/Assets.xcassets` | Viewer asset catalog. |
+| `MarkdownFerry/Assets.xcassets` | Viewer asset catalog: the accent color, and pictures of the icon for the empty Mac screens. |
 
 ## MarkdownFerryServer (macOS menu bar)
 
 | File | Job |
 | --- | --- |
-| `MarkdownFerryServer/MarkdownFerryServerApp.swift` | Menu bar window, hidden Dock icon, and the server window scene. |
+| `MarkdownFerryServer/MarkdownFerryServerApp.swift` | Menu bar ferry and its window, hidden Dock icon, and the server window scene. |
 | `MarkdownFerryServer/ServerWindowView.swift` | Server window: vended files, watched folders, received reviews, trusted devices, and the drop target. Renders no markdown. |
 | `MarkdownFerryServer/ServerDocumentsView.swift` | Vended-file list, remove controls, and the import button. |
 | `MarkdownFerryServer/ServerDevicesView.swift` | Current passcode and the trusted-device list with unpair. Shows a hello name when it has one. |
@@ -58,7 +64,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerryServer/DebugServerFixture.swift` | Debug builds only. A vended document, drops and stops from a named pasteboard, in-memory pairing keys, and a picture of the window, from launch arguments. |
 | `MarkdownFerryServer/ServerSession.swift` | Pairing, Bonjour, document sessions, and handing a received review to its model. Admitted connections stay open. A handshake does not keep the session alive. |
 | `MarkdownFerryServer/VendedFileRules.swift` | Which files can be vended, and how a row names them. |
-| `MarkdownFerryServer/Assets.xcassets` | Server asset catalog. |
+| `MarkdownFerryServer/Assets.xcassets` | Server asset catalog: the accent color, and the menu bar ferry. |
 | `MarkdownFerryServerTests/ServerModelTests.swift` | Lifetime tests for the three screen models, and file-kind checks. |
 | `MarkdownFerryServerTests/ServerFoldersTests.swift` | Watching, relaunch, unavailable folders, a mixed drop on the real window, and the model's lifetime. |
 | `MarkdownFerryServerTests/ServerReviewsTests.swift` | Receiving, saving, copying, removing, and dragging a review, and the model's lifetime. |
