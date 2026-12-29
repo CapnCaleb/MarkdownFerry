@@ -2,11 +2,12 @@
 
 Each file has one owner and one job. Change a file only to do that job.
 
-## Shared by both apps
+## App icons
 
 | File | Job |
 | --- | --- |
-| `MarkdownFerry.icon` | The icon of both apps, in every appearance. Edit it in Icon Composer. See `docs/decisions/0023-app-icon.md`. |
+| `MarkdownFerry.icon` | The viewer's icon, in every appearance. Edit it in Icon Composer. See `docs/decisions/0023-app-icon.md`. |
+| `MarkdownFerryServer.icon` | The menu bar app's icon, in every appearance. Edit it in Icon Composer. See `docs/decisions/0024-server-app-icon.md`. |
 
 ## MarkdownFerry (iOS/iPadOS viewer)
 

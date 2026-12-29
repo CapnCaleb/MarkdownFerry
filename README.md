@@ -55,7 +55,7 @@ xcodebuild -project MarkdownFerry.xcodeproj -scheme MarkdownFerry -destination '
 xcodebuild -project MarkdownFerry.xcodeproj -scheme MarkdownFerryServer -destination 'platform=macOS' build
 ```
 
-Both apps take their icon from `MarkdownFerry.icon`. Open it in Icon Composer to change it, then follow `docs/decisions/0023-app-icon.md`.
+The viewer's icon is `MarkdownFerry.icon`. The menu bar app's icon is `MarkdownFerryServer.icon`. Open either one in Icon Composer to change it, then follow `docs/decisions/0024-server-app-icon.md`.
 
 Run the viewer on an iPhone or iPad simulator, and run the menu bar app on this Mac. FerryKit's tests are `swift test` inside `FerryKit`.
 
