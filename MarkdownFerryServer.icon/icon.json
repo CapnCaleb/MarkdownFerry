@@ -1,0 +1,131 @@
+{
+  "fill": {
+    "automatic-gradient": "srgb:0.42,0.78,0.95,1.0"
+  },
+  "fill-specializations": [
+    {
+      "value": {
+        "automatic-gradient": "srgb:0.42,0.78,0.95,1.0"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "automatic-gradient": "srgb:0.04,0.10,0.20,1.0"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Wave",
+      "layers": [
+        {
+          "name": "4-wave",
+          "image-name": "4-wave.svg",
+          "glass": true
+        }
+      ],
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.4
+      }
+    },
+    {
+      "name": "Ship",
+      "layers": [
+        {
+          "name": "3-cloche",
+          "image-name": "3-cloche.svg",
+          "glass": false
+        },
+        {
+          "name": "2-hull",
+          "image-name": "2-hull.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.20,0.45,0.70,1.0"
+              }
+            }
+          ]
+        }
+      ],
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "Deck",
+      "layers": [
+        {
+          "name": "1b-windows",
+          "image-name": "1b-windows.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.20,0.45,0.70,1.0"
+              }
+            }
+          ]
+        },
+        {
+          "name": "1-deck",
+          "image-name": "1-deck.svg",
+          "glass": true
+        }
+      ],
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "Smokestack",
+      "layers": [
+        {
+          "name": "0-smokestack",
+          "image-name": "0-smokestack.svg",
+          "glass": true
+        }
+      ],
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
