@@ -64,9 +64,13 @@ func clientListsFetchesAndAppliesNotices() async throws {
     let first = try await client.fetch(id)
     #expect(first.markdown == "hello")
 
-    source.set(markdown: "edited", modifiedAt: modifiedAt, notify: true)
+    let editedAt = Date(timeIntervalSince1970: 1_700_000_500)
+    source.set(markdown: "edited", modifiedAt: editedAt, notify: true)
     let changed = try await notices.wait(for: 2)
-    #expect(changed.last == .changed(id: id, contentHash: ContentHash(of: "edited")))
+    #expect(changed.last == .changed(
+        DocumentListing(id: id, displayName: "Hello.md", contentHash: ContentHash(of: "edited"), modifiedAt: editedAt)
+    ))
+    #expect(client.listings.map(\.modifiedAt) == [editedAt, modifiedAt])
     #expect(client.listings.map(\.contentHash) == [ContentHash(of: "edited"), ContentHash(of: "second")])
 
     let second = try await client.fetch(id)

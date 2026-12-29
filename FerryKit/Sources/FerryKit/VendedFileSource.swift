@@ -37,13 +37,16 @@ public protocol VendedFileWatch: Sendable {
     func cancel()
 }
 
+/// Reads a vended file from disk, each time it is asked.
+public protocol VendedFileReader: Sendable {
+    func read() throws(VendedFileError) -> VendedFileContents
+}
+
 /// Reads a vended file and reports when it may have changed.
 ///
 /// The registry reads through this on every list and fetch. A watch fires when the
 /// file might be different; it does not carry the new bytes. Tests pass their own source.
-public protocol VendedFileSource: Sendable {
-    func read() throws(VendedFileError) -> VendedFileContents
-
+public protocol VendedFileSource: VendedFileReader {
     /// `handler` may run on any thread, and may run again before the previous call returns.
     func watch(_ handler: @escaping @Sendable () -> Void) -> any VendedFileWatch
 }

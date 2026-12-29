@@ -166,8 +166,8 @@ public final class FerryDocumentServer {
         switch event {
         case .added(let listing):
             .documentAdded(listing)
-        case .changed(let id, let contentHash):
-            .documentChanged(id: id, contentHash: contentHash)
+        case .changed(let listing):
+            .documentChanged(listing)
         case .removed(let id):
             .documentRemoved(id: id)
         }

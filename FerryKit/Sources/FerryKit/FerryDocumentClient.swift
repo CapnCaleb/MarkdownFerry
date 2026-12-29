@@ -5,7 +5,7 @@ import Synchronization
 /// A document the Mac started vending, or a change or removal, after the viewer said hello.
 public enum FerryDocumentNotice: Equatable, Sendable {
     case added(DocumentListing)
-    case changed(id: DocumentID, contentHash: ContentHash)
+    case changed(DocumentListing)
     case removed(id: DocumentID)
 }
 
@@ -320,8 +320,8 @@ public final class FerryDocumentClient {
         switch message {
         case .documentAdded(let listing):
             note(.added(listing))
-        case .documentChanged(let id, let contentHash):
-            note(.changed(id: id, contentHash: contentHash))
+        case .documentChanged(let listing):
+            note(.changed(listing))
         case .documentRemoved(let id):
             note(.removed(id: id))
         case .documentList(let rows):
@@ -351,15 +351,9 @@ public final class FerryDocumentClient {
             } else {
                 listings.append(listing)
             }
-        case .changed(let id, let contentHash):
-            guard let index = listings.firstIndex(where: { $0.id == id }) else { break }
-            let row = listings[index]
-            listings[index] = DocumentListing(
-                id: row.id,
-                displayName: row.displayName,
-                contentHash: contentHash,
-                modifiedAt: row.modifiedAt
-            )
+        case .changed(let listing):
+            guard let index = listings.firstIndex(where: { $0.id == listing.id }) else { break }
+            listings[index] = listing
         case .removed(let id):
             listings.removeAll { $0.id == id }
         }

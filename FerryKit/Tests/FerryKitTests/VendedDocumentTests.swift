@@ -47,18 +47,25 @@ func registryNotifiesWhenTheHashChanges() async throws {
     await nextTurns(4)
     #expect(log.events == [.added(added)])
 
-    source.set(markdown: "edited", modifiedAt: Date(timeIntervalSince1970: 1_700_000_100), notify: true)
+    let editedAt = Date(timeIntervalSince1970: 1_700_000_100)
+    let changed = DocumentListing(
+        id: id,
+        displayName: "Hello.md",
+        contentHash: ContentHash(of: "edited"),
+        modifiedAt: editedAt
+    )
+    source.set(markdown: "edited", modifiedAt: editedAt, notify: true)
     await nextTurns(4)
     #expect(log.events == [
         .added(added),
-        .changed(id: id, contentHash: ContentHash(of: "edited")),
+        .changed(changed),
     ])
 
     #expect(registry.remove(id))
     await nextTurns(2)
     #expect(log.events == [
         .added(added),
-        .changed(id: id, contentHash: ContentHash(of: "edited")),
+        .changed(changed),
         .removed(id: id),
     ])
     #expect(registry.documents.isEmpty)
@@ -88,6 +95,23 @@ func unreadableListKeepsTheLastHashAndABadFileIsNotAdded() throws {
         try registry.add(displayName: "Bad.md", locationHint: "Docs", source: broken)
     }
     #expect(registry.documents.map(\.id) == [id])
+}
+
+@Test
+@MainActor
+func registrySaysWhenAViewerLooks() throws {
+    let registry = VendedDocumentRegistry()
+    var looks = 0
+    registry.onLook = { looks += 1 }
+    let source = ScriptedFileSource(markdown: "hello", modifiedAt: fixedDate)
+    let id = try registry.add(displayName: "Hello.md", locationHint: "Docs", source: source)
+    _ = registry.listings()
+    #expect(looks == 1)
+    _ = try registry.body(for: id)
+    #expect(looks == 1)
+    source.fail(.unreadable)
+    #expect(throws: VendedFileError.unreadable) { try registry.body(for: id) }
+    #expect(looks == 2)
 }
 
 @Test

@@ -52,7 +52,7 @@ func aWatchingWindowReleases() async {
         model.loadIfNeeded()
         await waitUntil { model.phase == .ready }
         #expect(model.text == "hello")
-        channel.push(.changed(id: body.id, contentHash: ContentHash(of: "edited")))
+        channel.push(.changed(edited(body.id)))
         #expect(model.updateAvailable)
     }
     #expect(weakModel == nil)
@@ -316,7 +316,7 @@ func reopeningFetchesAgainAndANoticeDoesNotReplaceTheText() async {
     #expect(model.text == "hello")
     #expect(channel.fetches == 1)
 
-    channel.push(.changed(id: first.id, contentHash: ContentHash(of: "edited")))
+    channel.push(.changed(edited(first.id)))
     #expect(model.updateAvailable)
     #expect(model.text == "hello")
 
@@ -341,7 +341,7 @@ func aNoticeForAnotherDocumentDoesNotOfferAReload() async {
     let model = DocumentWindowModel(windowID: DocumentWindowID(), documentID: body.id, channel: channel)
     model.loadIfNeeded()
     await waitUntil { model.phase == .ready }
-    channel.push(.changed(id: DocumentID(), contentHash: ContentHash(of: "other")))
+    channel.push(.changed(edited(DocumentID())))
     #expect(!model.updateAvailable)
     #expect(model.text == "hello")
     channel.push(.removed(id: body.id))
@@ -367,6 +367,32 @@ func anAddedDocumentDoesNotReplaceOpenText() async {
     #expect(model.text == "hello")
     #expect(!model.updateAvailable)
     #expect(!model.removed)
+}
+
+private func edited(_ id: DocumentID) -> DocumentListing {
+    DocumentListing(
+        id: id,
+        displayName: "Notes.md",
+        contentHash: ContentHash(of: "edited"),
+        modifiedAt: Date(timeIntervalSince1970: 1_700_000_100)
+    )
+}
+
+@Test
+@MainActor
+func aNewDateWithTheSameTextDoesNotOfferAReload() async {
+    let body = DocumentBody(id: DocumentID(), displayName: "Notes.md", markdown: "hello")
+    let channel = ScriptedChannel(body: body)
+    let model = DocumentWindowModel(windowID: DocumentWindowID(), documentID: body.id, channel: channel)
+    model.loadIfNeeded()
+    await waitUntil { model.phase == .ready }
+    channel.push(.changed(DocumentListing(
+        id: body.id,
+        displayName: "Notes.md",
+        contentHash: ContentHash(of: "hello"),
+        modifiedAt: .now
+    )))
+    #expect(!model.updateAvailable)
 }
 
 @Test

@@ -17,7 +17,12 @@ func loopbackListsAndFetches() async throws {
         contentHash: body.contentHash,
         modifiedAt: Date(timeIntervalSince1970: 1_767_225_600.125)
     )
-    let updated = ContentHash(of: "updated")
+    let edited = DocumentListing(
+        id: id,
+        displayName: body.displayName,
+        contentHash: ContentHash(of: "updated"),
+        modifiedAt: Date(timeIntervalSince1970: 1_767_225_700)
+    )
 
     pair.client.start()
     pair.server.start()
@@ -43,7 +48,7 @@ func loopbackListsAndFetches() async throws {
         #expect(fetchMissing == .fetchDocument(id: missing))
         try await pair.server.send(.error(.notFound))
 
-        try await pair.server.send(.documentChanged(id: id, contentHash: updated))
+        try await pair.server.send(.documentChanged(edited))
         try await pair.server.send(.documentRemoved(id: id))
     }
 
@@ -67,7 +72,7 @@ func loopbackListsAndFetches() async throws {
     #expect(missingReply == .error(.notFound))
 
     let changed = try #require(try await client.next())
-    #expect(changed == .documentChanged(id: id, contentHash: updated))
+    #expect(changed == .documentChanged(edited))
     let removed = try #require(try await client.next())
     #expect(removed == .documentRemoved(id: id))
 

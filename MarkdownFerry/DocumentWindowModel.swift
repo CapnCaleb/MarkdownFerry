@@ -201,13 +201,13 @@ final class DocumentWindowModel {
 
     private func receive(_ notice: FerryDocumentNotice) {
         switch notice {
-        case .changed(let id, let contentHash):
-            guard id == documentID else { return }
+        case .changed(let listing):
+            guard listing.id == documentID else { return }
             guard phase == .ready else {
-                pendingHash = contentHash
+                pendingHash = listing.contentHash
                 return
             }
-            updateAvailable = contentHash != hash
+            updateAvailable = listing.contentHash != hash
         case .removed(let id):
             guard id == documentID else { return }
             removed = true

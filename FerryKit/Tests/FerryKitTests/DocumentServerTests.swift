@@ -60,7 +60,12 @@ func serverListsFetchesAndPushesOnOneConnection() async throws {
 
     source.set(markdown: "pushed", modifiedAt: fixedServerDate, notify: true)
     let changed = try await inbox.next(within: TestTiming.message)
-    #expect(changed == .documentChanged(id: id, contentHash: ContentHash(of: "pushed")))
+    #expect(changed == .documentChanged(DocumentListing(
+        id: id,
+        displayName: "Hello.md",
+        contentHash: ContentHash(of: "pushed"),
+        modifiedAt: fixedServerDate
+    )))
 
     #expect(registry.remove(id))
     let removed = try await inbox.next(within: TestTiming.message)

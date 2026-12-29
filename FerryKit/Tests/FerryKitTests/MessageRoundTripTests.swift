@@ -12,8 +12,11 @@ import Testing
 
 @Test func protocolAcceptsOnlyTheCurrentVersion() throws {
     try FerryProtocol.accept(version: FerryProtocol.version)
-    #expect(throws: FerryProtocolError.unsupportedVersion(offered: 1)) {
-        try FerryProtocol.accept(version: 1)
+    #expect(FerryProtocol.version == 3)
+    for other: UInt16 in [0, 1, 2, 4] {
+        #expect(throws: FerryProtocolError.unsupportedVersion(offered: other)) {
+            try FerryProtocol.accept(version: other)
+        }
     }
     #expect(FerryMessage.hello() == .hello(protocolVersion: FerryProtocol.version, deviceName: ""))
     #expect(FerryMessage.hello(deviceName: "  iPhone\n") == .hello(protocolVersion: FerryProtocol.version, deviceName: "iPhone"))
@@ -31,6 +34,13 @@ import Testing
         contentHash: body.contentHash,
         modifiedAt: modifiedAt
     )
+    let watched = DocumentListing(
+        id: other,
+        displayName: "next.md",
+        contentHash: body.contentHash,
+        modifiedAt: modifiedAt,
+        origin: .folder(id: WatchedFolderID(), name: "Kestrel", path: "plans/next.md")
+    )
     let empty = DocumentBody(id: other, displayName: "empty.md", markdown: "")
     let messages: [FerryMessage] = [
         .hello(protocolVersion: FerryProtocol.version, deviceName: ""),
@@ -38,13 +48,15 @@ import Testing
         .hello(protocolVersion: 99, deviceName: ""),
         .listDocuments,
         .documentList([]),
-        .documentList([listing]),
+        .documentList([listing, watched]),
         .fetchDocument(id: id),
         .document(body),
         .document(empty),
-        .documentChanged(id: id, contentHash: body.contentHash),
+        .documentChanged(listing),
+        .documentChanged(watched),
         .documentRemoved(id: id),
         .documentAdded(listing),
+        .documentAdded(watched),
         .error(.notFound),
         .error(.unsupportedVersion),
         .error(.malformedMessage),
@@ -70,6 +82,39 @@ import Testing
 
     let missing = try FerryMessageCodec.encode(.error(.notFound))
     #expect(String(decoding: missing, as: UTF8.self) == #"{"kind":"error","reason":"notFound"}"#)
+}
+
+@Test func aListingCarriesItsGroupAndPath() throws {
+    let id = DocumentID(rawValue: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!)
+    let folder = WatchedFolderID(rawValue: UUID(uuidString: "33333333-3333-3333-3333-333333333333")!)
+    let hash = ContentHash(of: "abc")
+    let watched = DocumentListing(
+        id: id,
+        displayName: "next.md",
+        contentHash: hash,
+        modifiedAt: Date(timeIntervalSince1970: 1_700_000_000),
+        origin: .folder(id: folder, name: "Kestrel", path: "plans/next.md")
+    )
+    let changed = String(decoding: try FerryMessageCodec.encode(.documentChanged(watched)), as: UTF8.self)
+    #expect(changed == #"{"kind":"documentChanged","listing":{"contentHash":"\#(hash.hex)","displayName":"next.md","# +
+        #""id":"11111111-1111-1111-1111-111111111111","modifiedAt":1700000000000,"# +
+        #""origin":{"id":"33333333-3333-3333-3333-333333333333","kind":"folder","name":"Kestrel","path":"plans/next.md"}}}"#)
+
+    let dropped = DocumentListing(id: id, displayName: "a.md", contentHash: hash, modifiedAt: .now)
+    let added = String(decoding: try FerryMessageCodec.encode(.documentAdded(dropped)), as: UTF8.self)
+    #expect(added.contains(#""origin":{"kind":"dropped"}"#))
+
+    #expect(watched.origin.subfolder == "plans")
+    #expect(DocumentOrigin.folder(id: folder, name: "Kestrel", path: "top.md").subfolder == nil)
+    #expect(DocumentOrigin.dropped.subfolder == nil)
+}
+
+@Test func aVersionTwoChangeNoticeIsMalformed() {
+    let hash = ContentHash(of: "abc").hex
+    let old = #"{"contentHash":"\#(hash)","id":"11111111-1111-1111-1111-111111111111","kind":"documentChanged"}"#
+    #expect(throws: FerryProtocolError.malformedMessage) {
+        try FerryMessageCodec.decode(Data(old.utf8))
+    }
 }
 
 @Test func tamperedDocumentHashIsMalformed() throws {

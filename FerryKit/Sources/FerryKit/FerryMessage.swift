@@ -7,12 +7,21 @@ public struct DocumentListing: Hashable, Sendable, Codable {
     public let contentHash: ContentHash
     /// When the server says the document was last modified.
     public let modifiedAt: Date
+    /// The group the document belongs to, and where it is inside a watched folder.
+    public let origin: DocumentOrigin
 
-    public init(id: DocumentID, displayName: String, contentHash: ContentHash, modifiedAt: Date) {
+    public init(
+        id: DocumentID,
+        displayName: String,
+        contentHash: ContentHash,
+        modifiedAt: Date,
+        origin: DocumentOrigin = .dropped
+    ) {
         self.id = id
         self.displayName = displayName
         self.contentHash = contentHash
         self.modifiedAt = modifiedAt
+        self.origin = origin
     }
 }
 
@@ -49,7 +58,8 @@ public enum FerryMessage: Hashable, Sendable {
     case documentList([DocumentListing])
     case fetchDocument(id: DocumentID)
     case document(DocumentBody)
-    case documentChanged(id: DocumentID, contentHash: ContentHash)
+    /// The document's text, date, or folder name changed. The row is the whole new listing, not the text.
+    case documentChanged(DocumentListing)
     case documentRemoved(id: DocumentID)
     /// A document the Mac started vending after the list was sent. The row is the whole listing.
     case documentAdded(DocumentListing)
@@ -90,7 +100,7 @@ extension FerryMessage: Codable {
         case markdown
         case reason
         case deviceName
-        case modifiedAt
+        case listing
         case review
     }
 
@@ -115,19 +125,15 @@ extension FerryMessage: Codable {
             try container.encode(body.displayName, forKey: .displayName)
             try container.encode(body.contentHash, forKey: .contentHash)
             try container.encode(body.markdown, forKey: .markdown)
-        case .documentChanged(let id, let contentHash):
+        case .documentChanged(let listing):
             try container.encode(Kind.documentChanged, forKey: .kind)
-            try container.encode(id, forKey: .id)
-            try container.encode(contentHash, forKey: .contentHash)
+            try container.encode(listing, forKey: .listing)
         case .documentRemoved(let id):
             try container.encode(Kind.documentRemoved, forKey: .kind)
             try container.encode(id, forKey: .id)
         case .documentAdded(let listing):
             try container.encode(Kind.documentAdded, forKey: .kind)
-            try container.encode(listing.id, forKey: .id)
-            try container.encode(listing.displayName, forKey: .displayName)
-            try container.encode(listing.contentHash, forKey: .contentHash)
-            try container.encode(listing.modifiedAt, forKey: .modifiedAt)
+            try container.encode(listing, forKey: .listing)
         case .review(let review):
             try container.encode(Kind.review, forKey: .kind)
             try container.encode(review, forKey: .review)
@@ -165,21 +171,11 @@ extension FerryMessage: Codable {
             }
             self = .document(DocumentBody(id: id, displayName: displayName, markdown: markdown))
         case .documentChanged:
-            self = .documentChanged(
-                id: try container.decode(DocumentID.self, forKey: .id),
-                contentHash: try container.decode(ContentHash.self, forKey: .contentHash)
-            )
+            self = .documentChanged(try container.decode(DocumentListing.self, forKey: .listing))
         case .documentRemoved:
             self = .documentRemoved(id: try container.decode(DocumentID.self, forKey: .id))
         case .documentAdded:
-            self = .documentAdded(
-                DocumentListing(
-                    id: try container.decode(DocumentID.self, forKey: .id),
-                    displayName: try container.decode(String.self, forKey: .displayName),
-                    contentHash: try container.decode(ContentHash.self, forKey: .contentHash),
-                    modifiedAt: try container.decode(Date.self, forKey: .modifiedAt)
-                )
-            )
+            self = .documentAdded(try container.decode(DocumentListing.self, forKey: .listing))
         case .review:
             self = .review(try container.decode(Review.self, forKey: .review))
         case .reviewReceived:
