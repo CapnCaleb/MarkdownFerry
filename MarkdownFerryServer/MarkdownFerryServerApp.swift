@@ -3,9 +3,11 @@ import SwiftUI
 /// Sizes for the server window. The menu bar panel and the normal window share them.
 enum ServerLayout {
     static let minimumWidth: CGFloat = 320
-    static let minimumHeight: CGFloat = 560
+    static let minimumHeight: CGFloat = 680
     static let width: CGFloat = 360
-    static let height: CGFloat = 680
+    static let height: CGFloat = 800
+    /// Room for two watched folders. The rest scroll.
+    static let foldersHeight: CGFloat = 120
     /// Room for three received reviews. The rest scroll.
     static let reviewsHeight: CGFloat = 170
     static let documentsPreviewHeight: CGFloat = 240

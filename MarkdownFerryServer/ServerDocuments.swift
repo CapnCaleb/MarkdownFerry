@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import UniformTypeIdentifiers
 import FerryKit
 
 /// The documents this Mac is vending right now.
@@ -60,28 +59,12 @@ final class ServerDocuments {
         status = "The file could not be opened."
     }
 
-    /// Accepts a drop. The bookmark is made inside the provider callback, before the URL expires.
-    func receive(_ providers: [NSItemProvider]) -> Bool {
-        let files = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
-        guard !files.isEmpty else { return false }
-        for provider in files {
-            _ = provider.loadInPlaceFileRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { [weak self] url, _, _ in
-                guard let url else { return }
-                let prepared = Self.prepare(url)
-                Task { @MainActor [weak self] in
-                    self?.accept(prepared)
-                }
-            }
-        }
-        return true
-    }
-
-    private func accept(_ prepared: Prepared) {
+    /// Vends one dropped file, or says why not.
+    func accept(_ prepared: PreparedDocument) {
         status = Self.status(for: commit(prepared), name: prepared.name)
     }
 
-    @discardableResult
-    private func commit(_ prepared: Prepared) -> AddOutcome {
+    private func commit(_ prepared: PreparedDocument) -> AddOutcome {
         switch prepared {
         case .rejected:
             return .rejected
@@ -108,8 +91,8 @@ final class ServerDocuments {
         }
     }
 
-    /// Reads the URL on the provider's queue and returns a bookmark, not the file's text.
-    private nonisolated static func prepare(_ url: URL) -> Prepared {
+    /// Returns a bookmark, not the file's text. A drop calls this on the provider's queue, before the URL expires.
+    nonisolated static func prepare(_ url: URL) -> PreparedDocument {
         let accessed = url.startAccessingSecurityScopedResource()
         defer {
             if accessed {
@@ -159,14 +142,15 @@ private enum AddOutcome {
     case unreadable
 }
 
-private struct PreparedFile: Sendable {
+nonisolated struct PreparedFile: Sendable {
     let path: String
     let displayName: String
     let locationHint: String
     let source: SecurityScopedFileSource
 }
 
-private enum Prepared: Sendable {
+/// A file that was checked and bookmarked, or the reason it cannot be vended.
+nonisolated enum PreparedDocument: Sendable {
     case ready(PreparedFile)
     case rejected
     case unreadable

@@ -13,6 +13,7 @@ import FerryKit
 @Observable
 final class ServerSession {
     let documents: ServerDocuments
+    let folders: ServerFolders
     let devices: ServerDevices
     let reviews: ServerReviews
 
@@ -23,10 +24,15 @@ final class ServerSession {
     nonisolated private let handshakes = HandshakeBox()
 
     /// `advertise` is false for a session that should not publish Bonjour, including previews.
-    init(advertise: Bool = true, keys: any PairingKeyStore = KeychainPairingKeyStore()) {
+    init(
+        advertise: Bool = true,
+        keys: any PairingKeyStore = KeychainPairingKeyStore(),
+        savedFolders: WatchedFolderStore = WatchedFolderStore()
+    ) {
         let registry = VendedDocumentRegistry()
         reviews = ServerReviews()
         documents = ServerDocuments(registry: registry)
+        folders = ServerFolders(registry: registry, store: savedFolders)
         documentServer = FerryDocumentServer(registry: registry)
 
         let stored: FerryPairing?
@@ -65,6 +71,7 @@ final class ServerSession {
         let registry = VendedDocumentRegistry()
         return ServerSession(
             documents: ServerDocuments(registry: registry),
+            folders: ServerFolders(registry: registry, store: nil),
             devices: .unavailable(),
             reviews: ServerReviews(),
             documentServer: FerryDocumentServer(registry: registry),
@@ -74,12 +81,14 @@ final class ServerSession {
 
     private init(
         documents: ServerDocuments,
+        folders: ServerFolders,
         devices: ServerDevices,
         reviews: ServerReviews,
         documentServer: FerryDocumentServer,
         pairing: FerryPairing?
     ) {
         self.documents = documents
+        self.folders = folders
         self.devices = devices
         self.reviews = reviews
         self.documentServer = documentServer

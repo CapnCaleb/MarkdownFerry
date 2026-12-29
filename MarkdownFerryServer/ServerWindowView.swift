@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The server window. It lists vended files, received reviews, and trusted devices. It does not render markdown.
+/// The server window. It lists vended files, watched folders, received reviews, and trusted devices. It does not render markdown.
 struct ServerWindowView: View {
     var session: ServerSession
 
@@ -9,13 +9,15 @@ struct ServerWindowView: View {
             ServerDocumentsView(documents: session.documents)
                 .frame(maxHeight: .infinity)
             Divider()
+            ServerFoldersView(folders: session.folders)
+            Divider()
             ServerReviewsView(reviews: session.reviews)
             Divider()
             ServerDevicesView(devices: session.devices)
         }
         .frame(minWidth: ServerLayout.minimumWidth, minHeight: ServerLayout.minimumHeight)
         .onDrop(of: VendedFileRules.dropTypes, isTargeted: nil) { providers in
-            session.documents.receive(providers)
+            session.receive(providers)
         }
     }
 }

@@ -45,7 +45,11 @@ func serverDevicesRelease() {
 func serverSessionReleasesWithoutAdvertising() {
     weak var weakSession: ServerSession?
     do {
-        let session = ServerSession(advertise: false, keys: ServerMemoryKeyStore())
+        let session = ServerSession(
+            advertise: false,
+            keys: ServerMemoryKeyStore(),
+            savedFolders: WatchedFolderStore(defaults: UserDefaults(suiteName: "MarkdownFerryServerTests.empty")!)
+        )
         weakSession = session
         #expect(session.documents.documents.isEmpty)
     }
@@ -113,7 +117,7 @@ private final class ForwardedPeer {
     var peer: FerryDeviceID?
 }
 
-nonisolated private final class ServerMemoryKeyStore: PairingKeyStore, Sendable {
+nonisolated final class ServerMemoryKeyStore: PairingKeyStore, Sendable {
     private let values = Mutex<[String: Data]>([:])
 
     func data(for account: String) throws(PairingKeyStoreError) -> Data? {

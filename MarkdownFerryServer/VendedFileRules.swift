@@ -46,16 +46,34 @@ nonisolated enum VendedFileRules {
 
     /// Parent folder. A folder inside the home directory is written with `~`.
     static func locationHint(for url: URL) -> String {
-        let parent = resolvedPath(url.deletingLastPathComponent())
-        let home = resolvedPath(FileManager.default.homeDirectoryForCurrentUser)
-        if parent == home {
+        abbreviated(
+            resolvedPath(url.deletingLastPathComponent()),
+            home: resolvedPath(FileManager.default.homeDirectoryForCurrentUser)
+        )
+    }
+
+    /// `path` with `home` written as `~`.
+    static func abbreviated(_ path: String, home: String) -> String {
+        if path == home {
             return "~"
         }
         let prefix = home + "/"
-        if parent.hasPrefix(prefix) {
-            return "~/" + parent.dropFirst(prefix.count)
+        if path.hasPrefix(prefix) {
+            return "~/" + path.dropFirst(prefix.count)
         }
-        return parent
+        return path
+    }
+
+    /// A watched folder's path. The sandbox reports the container as the home directory, so the real one is asked for.
+    static func locationText(forPath path: String) -> String {
+        let home = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
+        return abbreviated(path, home: home)
+    }
+
+    /// A folder that can be watched. A package is one document to the person who drops it, so it is not.
+    static func isFolder(_ url: URL) -> Bool {
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        return values?.isDirectory == true && values?.isPackage != true
     }
 
     /// Path used to notice that the same file was added twice.

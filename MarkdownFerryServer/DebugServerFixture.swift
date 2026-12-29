@@ -11,10 +11,19 @@ import notify
 /// `notifyutil -p com.caleb.markdownferry.server.capture` is run. Nothing is polled. The sandbox keeps other
 /// processes out of the app's container, which is why neither one is a path.
 ///
+/// `-MFDropPasteboard <name>` drops the files and folders on that named pasteboard onto the window each time
+/// `notifyutil -p com.caleb.markdownferry.server.drop` is run. A pasteboard carries sandbox access to what is on it,
+/// as a drag does, so this takes the same path as a drop from Finder. `com.caleb.markdownferry.server.unwatch` stops
+/// watching the folders on it.
+///
 /// `-MFMemoryKeys <device id>` keeps pairing keys in memory, for a server with that id that leaves this Mac's real pairings alone.
 enum DebugServerFixture {
     private static let captureNotification = "com.caleb.markdownferry.server.capture"
+    private static let dropNotification = "com.caleb.markdownferry.server.drop"
     private static var token: Int32 = 0
+    private static let unwatchNotification = "com.caleb.markdownferry.server.unwatch"
+    private static var dropToken: Int32 = 0
+    private static var unwatchToken: Int32 = 0
 
     static func makeSession() -> ServerSession {
         guard let id = UserDefaults.standard.string(forKey: "MFMemoryKeys") else { return ServerSession() }
@@ -23,6 +32,19 @@ enum DebugServerFixture {
 
     static func start(_ session: ServerSession) {
         let defaults = UserDefaults.standard
+        if dropToken == 0, let name = defaults.string(forKey: "MFDropPasteboard") {
+            notify_register_dispatch(dropNotification, &dropToken, .main) { _ in
+                MainActor.assumeIsolated { drop(from: NSPasteboard(name: .init(name)), on: session) }
+            }
+            notify_register_dispatch(unwatchNotification, &unwatchToken, .main) { _ in
+                MainActor.assumeIsolated {
+                    let paths = urls(on: NSPasteboard(name: .init(name))).map { VendedFileRules.identity(of: $0 as URL) }
+                    for folder in session.folders.folders where paths.contains(folder.path) {
+                        session.folders.stop(folder.id)
+                    }
+                }
+            }
+        }
         guard token == 0, defaults.bool(forKey: "MFCaptureWindow") else { return }
         notify_register_dispatch(captureNotification, &token, .main) { _ in
             MainActor.assumeIsolated { capture() }
@@ -31,6 +53,14 @@ enum DebugServerFixture {
         let file = URL.temporaryDirectory.appending(path: name)
         guard (try? Data(text.utf8).write(to: file)) != nil else { return }
         session.documents.add([file])
+    }
+
+    private static func drop(from pasteboard: NSPasteboard, on session: ServerSession) {
+        _ = session.receive(urls(on: pasteboard).map { NSItemProvider(object: $0) })
+    }
+
+    private static func urls(on pasteboard: NSPasteboard) -> [NSURL] {
+        pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [NSURL] ?? []
     }
 
     private static func capture() {
