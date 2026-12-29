@@ -15,6 +15,7 @@ enum ServerLayout {
     static let sectionSpacing: CGFloat = 12
     static let rowSpacing: CGFloat = 8
     static let captionSpacing: CGFloat = 2
+    static let emptyIconSize: CGFloat = 48
 }
 
 enum ServerWindow {
@@ -41,7 +42,7 @@ struct MarkdownFerryServerApp: App {
         .restorationBehavior(.disabled)
 
         // One click opens this panel. The panel is the drop target. See docs/decisions/0004.
-        MenuBarExtra("MarkdownFerry", systemImage: "doc.text") {
+        MenuBarExtra("MarkdownFerry", image: "MenuBarFerry") {
             ServerWindowView(session: session)
         }
         .menuBarExtraStyle(.window)
