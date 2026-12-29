@@ -75,34 +75,15 @@ struct MacLibraryView: View {
                     description: Text("Drag a file onto MarkdownFerry on your Mac.")
                 )
             } else {
-                List(model.documents, id: \.id) { document in
-                    Button {
-                        let windowID = session.open(
-                            macID: model.macID,
-                            documentID: document.id,
-                            fileName: document.displayName,
-                            computerName: model.macName
-                        )
-                        opener.openDocument(
-                            windowID,
-                            in: session,
-                            supportsMultipleWindows: supportsMultipleWindows
-                        ) { id in
-                            openWindow(value: id)
-                        }
-                    } label: {
-                        VStack(alignment: .leading, spacing: ViewerLayout.captionSpacing) {
-                            Text(document.displayName)
-                                .foregroundStyle(.primary)
-                            Text(document.modifiedAt.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                let sections = model.sections
+                List(sections) { section in
+                    Section(section.title) {
+                        ForEach(section.documents, id: \.id) { document in
+                            row(document)
                         }
                     }
-                    .accessibilityHint(
-                        supportsMultipleWindows ? "Opens in a new window" : "Opens this document"
-                    )
                 }
+                .animation(.default, value: sections)
                 .refreshable {
                     await model.refresh()
                 }
@@ -117,6 +98,29 @@ struct MacLibraryView: View {
                 .padding(.bottom, ViewerLayout.padding)
             }
         }
+    }
+
+    private func row(_ document: DocumentListing) -> some View {
+        Button {
+            let windowID = session.open(
+                macID: model.macID,
+                documentID: document.id,
+                fileName: document.displayName,
+                computerName: model.macName
+            )
+            opener.openDocument(
+                windowID,
+                in: session,
+                supportsMultipleWindows: supportsMultipleWindows
+            ) { id in
+                openWindow(value: id)
+            }
+        } label: {
+            DocumentRowLabel(document: document)
+        }
+        .accessibilityHint(
+            supportsMultipleWindows ? "Opens in a new window" : "Opens this document"
+        )
     }
 
     private func failureView(_ failure: FerryMacLink.Failure) -> some View {

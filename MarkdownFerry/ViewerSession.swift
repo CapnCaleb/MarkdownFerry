@@ -44,10 +44,11 @@ final class ViewerSession {
             .appending(path: "Inbox", directoryHint: .isDirectory)
     }
 
-    /// Macs on the network. A Debug build can add one named in its launch arguments.
+    /// Macs on the network. A Debug build can add one named in its launch arguments, which comes first so it is
+    /// the one used when this Mac is also running another copy of the server with the same id.
     var macs: [DiscoveredMac] {
         #if DEBUG
-        browser.macs + DebugLaunchFixture.macs
+        DebugLaunchFixture.macs + browser.macs
         #else
         browser.macs
         #endif

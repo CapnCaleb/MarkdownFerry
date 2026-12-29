@@ -397,6 +397,22 @@ func aNewDateWithTheSameTextDoesNotOfferAReload() async {
 
 @Test
 @MainActor
+func aWatchedDocumentSaysHowLongAgoItChanged() {
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    func text(_ secondsAgo: TimeInterval) -> String {
+        ModifiedText.relative(to: now.addingTimeInterval(-secondsAgo), now: now, locale: Locale(identifier: "en_US"))
+    }
+    #expect(text(0) == "Just now")
+    #expect(text(59) == "Just now")
+    // The Mac's clock can be ahead of the phone's.
+    #expect(text(-30) == "Just now")
+    #expect(text(60) == "1 minute ago")
+    #expect(text(3 * 3600) == "3 hours ago")
+    #expect(text(2 * 86_400) == "2 days ago")
+}
+
+@Test
+@MainActor
 func aLocalFileStaysInMemoryAndIsGoneAfterRelaunch() async throws {
     let suite = "MarkdownFerryTests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))

@@ -27,6 +27,8 @@ final class MacLibraryModel: DocumentChannel {
 
     var phase: FerryMacLink.State { link.state }
     var documents: [DocumentListing] { link.listings }
+    /// The same rows grouped for the list: each watched folder, then the dropped files.
+    var sections: [DocumentSection] { DocumentSection.sections(for: link.listings) }
     var passcodePrompt: FerryMacLink.PasscodePrompt? { link.passcodePrompt }
     var hasStoredKey: Bool { link.hasStoredKey }
 
