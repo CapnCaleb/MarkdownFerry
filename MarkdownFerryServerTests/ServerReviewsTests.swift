@@ -23,8 +23,11 @@ private func withReviews(_ body: (ServerReviews, URL) async throws -> Void) asyn
     let downloads = root.appending(path: "Downloads")
     try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
-    let folder = ReviewFolder(directory: root.appending(path: "Reviews"))
-    try await body(ServerReviews(folder: folder, downloads: downloads), downloads)
+    let directory = root.appending(path: "Reviews", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    let reviews = ServerReviews(folder: ServerReviewsFolder(store: nil), downloads: downloads)
+    await reviews.choose(directory)
+    try await body(reviews, downloads)
 }
 
 @Test
@@ -34,8 +37,8 @@ func aReceivedReviewIsSavedThenListedNewestFirst() async throws {
         var arrived: [String] = []
         reviews.onArrival = { arrived.append($0.deviceName) }
         let first = review("one")
-        #expect(await reviews.receive(first, from: "iPhone"))
-        #expect(await reviews.receive(review("two"), from: "iPad"))
+        #expect(await reviews.receive(first, from: "iPhone") == .saved)
+        #expect(await reviews.receive(review("two"), from: "iPad") == .saved)
         #expect(reviews.received.map(\.deviceName) == ["iPad", "iPhone"])
         #expect(arrived == ["iPhone", "iPad"])
         let row = try #require(reviews.received.last)
@@ -43,21 +46,23 @@ func aReceivedReviewIsSavedThenListedNewestFirst() async throws {
         #expect(row.fileName == "PLAN review \(first.id.short).md")
         #expect(try String(contentsOf: row.file, encoding: .utf8) == ReviewMarkdown.text(for: first))
         // A retry is the same row, and the newest one.
-        #expect(await reviews.receive(first, from: "iPhone"))
+        #expect(await reviews.receive(first, from: "iPhone") == .saved)
         #expect(reviews.received.map(\.deviceName) == ["iPhone", "iPad"])
     }
 }
 
 @Test
 @MainActor
-func aReviewThatCannotBeSavedIsNotListed() async throws {
-    let blocked = FileManager.default.temporaryDirectory.appending(path: "ferry-\(UUID().uuidString)")
-    try Data().write(to: blocked)
-    defer { try? FileManager.default.removeItem(at: blocked) }
-    let reviews = ServerReviews(folder: ReviewFolder(directory: blocked.appending(path: "Reviews")))
-    #expect(await reviews.receive(review("one"), from: "iPhone") == false)
-    #expect(reviews.received.isEmpty)
-    #expect(reviews.status != nil)
+func aReviewThatCannotBeWrittenIsNotListed() async throws {
+    try await withReviews { reviews, _ in
+        let path = try #require(await reviews.folder.locate()).directory.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path) }
+        #expect(await reviews.receive(review("one"), from: "iPhone") == .notSaved)
+        #expect(reviews.received.isEmpty)
+        #expect(reviews.status != nil)
+        #expect(reviews.refusalCount == 0)
+    }
 }
 
 @Test

@@ -27,10 +27,11 @@ final class ServerSession {
     init(
         advertise: Bool = true,
         keys: any PairingKeyStore = KeychainPairingKeyStore(),
-        savedFolders: WatchedFolderStore = WatchedFolderStore()
+        savedFolders: WatchedFolderStore = WatchedFolderStore(),
+        savedReviewsFolder: ReviewsFolderStore = ReviewsFolderStore()
     ) {
         let registry = VendedDocumentRegistry()
-        reviews = ServerReviews()
+        reviews = ServerReviews(folder: ServerReviewsFolder(store: savedReviewsFolder))
         documents = ServerDocuments(registry: registry)
         folders = ServerFolders(registry: registry, store: savedFolders)
         documentServer = FerryDocumentServer(registry: registry)
@@ -54,10 +55,11 @@ final class ServerSession {
                 self?.devices.remember(name, for: peer)
             }
             documentServer.onReview = { [weak self] peer, review in
-                guard let self else { return false }
+                guard let self else { return .notSaved }
                 return await reviews.receive(review, from: devices.label(for: peer))
             }
             reviews.onArrival = ReviewArrivalNotice.post
+            reviews.onRefusal = ReviewArrivalNotice.postNoFolder
             if advertise {
                 publish(pairing: stored, devices: devices)
             }
@@ -73,7 +75,7 @@ final class ServerSession {
             documents: ServerDocuments(registry: registry),
             folders: ServerFolders(registry: registry, store: nil),
             devices: .unavailable(),
-            reviews: ServerReviews(),
+            reviews: ServerReviews(folder: ServerReviewsFolder(store: nil)),
             documentServer: FerryDocumentServer(registry: registry),
             pairing: nil
         )

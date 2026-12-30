@@ -3,9 +3,9 @@ import SwiftUI
 /// Sizes for the server window. The menu bar panel and the normal window share them.
 enum ServerLayout {
     static let minimumWidth: CGFloat = 320
-    static let minimumHeight: CGFloat = 680
+    static let minimumHeight: CGFloat = 730
     static let width: CGFloat = 360
-    static let height: CGFloat = 800
+    static let height: CGFloat = 850
     /// Room for two watched folders. The rest scroll.
     static let foldersHeight: CGFloat = 120
     /// Room for three received reviews. The rest scroll.
@@ -16,10 +16,18 @@ enum ServerLayout {
     static let rowSpacing: CGFloat = 8
     static let captionSpacing: CGFloat = 2
     static let emptyIconSize: CGFloat = 48
+    /// How strongly the reviews folder warning is colored behind its text.
+    static let warningTint = 0.12
 }
 
 enum ServerWindow {
     static let id = "server"
+
+    /// Puts the open window above other apps' windows without taking the keyboard from them.
+    @MainActor
+    static func showWithoutActivating() {
+        NSApp.windows.first { $0.identifier?.rawValue == id }?.orderFrontRegardless()
+    }
 }
 
 @main
@@ -29,6 +37,8 @@ struct MarkdownFerryServerApp: App {
     #else
     @State private var session = ServerSession()
     #endif
+
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
         Window("MarkdownFerry", id: ServerWindow.id) {
@@ -40,6 +50,11 @@ struct MarkdownFerryServerApp: App {
         .defaultLaunchBehavior(.presented)
         .defaultSize(width: ServerLayout.width, height: ServerLayout.height)
         .restorationBehavior(.disabled)
+        // A review was turned away. The warning comes into view, and the panel waits for a click.
+        .onChange(of: session.reviews.refusalCount) {
+            openWindow(id: ServerWindow.id)
+            ServerWindow.showWithoutActivating()
+        }
 
         // One click opens this panel. The panel is the drop target. See docs/decisions/0004.
         MenuBarExtra("MarkdownFerry", image: "MenuBarFerry") {

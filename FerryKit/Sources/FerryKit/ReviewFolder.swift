@@ -5,38 +5,46 @@ import Foundation
 public enum ReviewFileError: Error, Equatable, Sendable {
     /// The folder or the file could not be written.
     case notWritten
+    /// The reviews folder is not there. It is not made again, because the person chose where it is.
+    case noFolder
     /// The saved review is no longer where it was written.
     case missing
 }
 
 /// The folder the Mac keeps received reviews in. Mac only: the viewer never writes a review.
 public struct ReviewFolder: Sendable {
-    /// `MarkdownFerry Reviews`, inside Documents.
-    public static let folderName = "MarkdownFerry Reviews"
-
     public let directory: URL
+    /// Keeps the folder open in the sandbox for as long as this value, or a copy of it, exists.
+    private let access: FolderAccess?
 
+    /// A folder this process can already write in.
     public init(directory: URL) {
         self.directory = directory
+        access = nil
     }
 
-    /// The folder in the person's own Documents. A sandboxed app's `documentDirectory` is its container instead.
-    public static var documents: ReviewFolder {
+    /// A folder opened from its bookmark.
+    public init(_ access: FolderAccess) {
+        directory = access.url
+        self.access = access
+    }
+
+    /// `~/Documents/MarkdownFerry Reviews`, where the folder panel starts. The sandbox does not say whether it exists.
+    ///
+    /// A sandboxed app's `documentDirectory` is in its container, so this starts from the person's own home.
+    public static var suggestedDirectory: URL {
         let home = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
-        return ReviewFolder(
-            directory: URL(filePath: home, directoryHint: .isDirectory)
-                .appending(path: "Documents", directoryHint: .isDirectory)
-                .appending(path: folderName, directoryHint: .isDirectory)
-        )
+        return URL(filePath: home, directoryHint: .isDirectory)
+            .appending(path: "Documents/MarkdownFerry Reviews", directoryHint: .isDirectory)
     }
 
-    /// Writes the review and returns its file, creating the folder when it is not there.
+    /// Writes the review and returns its file. The folder has to be there.
     ///
     /// A review with the same id is a retry and replaces the file it wrote before. Any other file is left alone.
     @concurrent
     public func save(_ review: Review) async throws(ReviewFileError) -> URL {
+        guard FolderScanner.isReadableFolder(directory) else { throw .noFolder }
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             var url = directory.appending(path: ReviewFileName.name(for: review), directoryHint: .notDirectory)
             if FileManager.default.fileExists(atPath: url.path), !Self.file(url, holds: review.id) {
                 url = directory.appending(path: ReviewFileName.longName(for: review), directoryHint: .notDirectory)

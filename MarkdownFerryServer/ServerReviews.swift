@@ -5,21 +5,25 @@ import Observation
 import UniformTypeIdentifiers
 
 /// One review a device sent. The file on disk is the review. This is only the row.
-struct ReceivedReview: Identifiable, Equatable {
+struct ReceivedReview: Identifiable {
     let id: ReviewID
     let file: URL
+    /// The folder it was saved in, kept open so the row still works after another folder is chosen.
+    let folder: ReviewFolder
     let documentName: String
     let deviceName: String
     let receivedAt: Date
 
     var fileName: String { file.lastPathComponent }
-    var dragged: DraggedReview { DraggedReview(file: file) }
+    var dragged: DraggedReview { DraggedReview(file: file, folder: folder) }
 }
 
 /// A review dragged out of the window: the markdown file for Finder and other apps, and its location for
 /// an app that takes a path, such as Terminal.
 nonisolated struct DraggedReview: Transferable {
     let file: URL
+    /// Keeps the file readable until the drag is over.
+    let folder: ReviewFolder
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .markdown) { SentTransferredFile($0.file) }
@@ -36,19 +40,39 @@ nonisolated struct DraggedReview: Transferable {
 final class ServerReviews {
     private(set) var received: [ReceivedReview] = []
     private(set) var status: String?
+    /// Goes up when a review is turned away for want of a folder. The app brings the warning into view.
+    private(set) var refusalCount = 0
 
-    let folder: ReviewFolder
+    let folder: ServerReviewsFolder
     @ObservationIgnored private let downloads: URL
     /// Called after a review is saved and listed.
     @ObservationIgnored var onArrival: (ReceivedReview) -> Void = { _ in }
+    /// Called with the device's name after its review is turned away for want of a folder.
+    @ObservationIgnored var onRefusal: (String) -> Void = { _ in }
 
-    init(folder: ReviewFolder = .documents, downloads: URL = .downloadsDirectory) {
+    init(folder: ServerReviewsFolder, downloads: URL = .downloadsDirectory) {
         self.folder = folder
         self.downloads = downloads
     }
 
-    /// Saves `review` and lists it. False when it could not be saved, which the device is then told.
-    func receive(_ review: Review, from deviceName: String, at date: Date = Date()) async -> Bool {
+    /// Makes `url` the folder for reviews from now on. The ones already listed stay where they are.
+    func choose(_ url: URL) async {
+        if await folder.choose(url) {
+            status = nil
+        } else {
+            status = "Reviews can't be saved in \(url.lastPathComponent). Choose another folder."
+        }
+    }
+
+    func revealFolder() {
+        if !folder.reveal() {
+            status = "The reviews folder could not be shown in Finder."
+        }
+    }
+
+    /// Saves `review` and lists it. The device is told what this returns. A review that is not saved is not kept.
+    func receive(_ review: Review, from deviceName: String, at date: Date = Date()) async -> ReviewReceipt {
+        guard let folder = await folder.locate() else { return refuse(from: deviceName) }
         do {
             let file = try await folder.save(review)
             // A retry of a review that did arrive is the same row, not a second one.
@@ -56,6 +80,7 @@ final class ServerReviews {
             let row = ReceivedReview(
                 id: review.id,
                 file: file,
+                folder: folder,
                 documentName: review.documentName,
                 deviceName: deviceName,
                 receivedAt: date
@@ -63,11 +88,22 @@ final class ServerReviews {
             received.insert(row, at: 0)
             status = nil
             onArrival(row)
-            return true
+            return .saved
         } catch {
-            status = "A review from \(deviceName) could not be saved in Documents. Allow access in System Settings, Privacy & Security, Files & Folders."
-            return false
+            if error == .noFolder {
+                self.folder.check()
+                return refuse(from: deviceName)
+            }
+            status = "A review from \(deviceName) could not be saved in \(folder.directory.lastPathComponent)."
+            return .notSaved
         }
+    }
+
+    private func refuse(from deviceName: String) -> ReviewReceipt {
+        status = "A review from \(deviceName) was not saved. Choose a folder, then send it again."
+        refusalCount += 1
+        onRefusal(deviceName)
+        return .noFolder
     }
 
     /// Copies the file into Downloads under a name that is not taken.
@@ -79,7 +115,7 @@ final class ServerReviews {
             switch error {
             case .missing:
                 status = missing(review)
-            case .notWritten:
+            case .notWritten, .noFolder:
                 status = "\(review.fileName) could not be saved to Downloads."
             }
         }
@@ -110,6 +146,6 @@ final class ServerReviews {
     }
 
     private func missing(_ review: ReceivedReview) -> String {
-        "\(review.fileName) is no longer in \(ReviewFolder.folderName)."
+        "\(review.fileName) is no longer in \(review.folder.directory.lastPathComponent)."
     }
 }

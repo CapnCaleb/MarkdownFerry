@@ -83,7 +83,7 @@ private final class Engine: @unchecked Sendable {
     private var scanner: FolderScanner
     /// Where the folder is, or was last.
     private var path: String
-    private var access: URL?
+    private var access: FolderAccess?
     private var stream: FolderEventStream?
     private var pending: DispatchWorkItem?
     private var firstUnscannedEvent: DispatchTime?
@@ -124,7 +124,7 @@ private final class Engine: @unchecked Sendable {
                 bookmark.renew(for: folder)
             }
             root.url = folder
-        } else if let folder = present(URL(filePath: path, directoryHint: .isDirectory)) {
+        } else if case let folder = URL(filePath: path, directoryHint: .isDirectory), FolderAccess.isPresent(folder) {
             // Deleted and made again at the same path. The access held for that path still covers it.
             bookmark.renew(for: folder)
             root.url = folder
@@ -143,31 +143,15 @@ private final class Engine: @unchecked Sendable {
         pending = nil
         stream = nil
         root.url = nil
-        access?.stopAccessingSecurityScopedResource()
         access = nil
         states.finish()
     }
 
-    /// The bookmarked folder with its access started. In the sandbox nothing about it can be read before that.
+    /// The bookmarked folder, with its access held from here on. The access held before is kept if this fails.
     private func openBookmark() -> URL? {
-        guard let folder = bookmark.resolve() else { return nil }
-        let isAccessed = folder.startAccessingSecurityScopedResource()
-        guard present(folder) != nil else {
-            if isAccessed {
-                folder.stopAccessingSecurityScopedResource()
-            }
-            return nil
-        }
-        access?.stopAccessingSecurityScopedResource()
-        access = isAccessed ? folder : nil
-        return folder
-    }
-
-    /// `folder`, unless it cannot be read or is in the Trash. A bookmark follows a folder there.
-    private func present(_ folder: URL) -> URL? {
-        guard FolderScanner.isReadableFolder(folder) else { return nil }
-        let isTrashed = folder.pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" }
-        return isTrashed ? nil : folder
+        guard let opened = bookmark.open() else { return nil }
+        access = opened
+        return opened.url
     }
 
     private func watch() {

@@ -187,7 +187,7 @@ nonisolated struct PreparedFolder: Sendable {
 }
 
 /// Says when a disk is connected. The notification center holds it weakly, so releasing it is enough.
-private final class MountObserver: NSObject {
+final class MountObserver: NSObject {
     var onMount: () -> Void = {}
 
     override init() {

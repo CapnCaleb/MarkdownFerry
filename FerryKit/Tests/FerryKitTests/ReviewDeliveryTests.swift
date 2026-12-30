@@ -29,12 +29,24 @@ private let sample = Review(
         createdAt: Date(timeIntervalSince1970: 0),
         items: []
     )
-    for message in [.review(sample), .review(local), .reviewReceived(id: sample.id), .error(.reviewNotSaved)] as [FerryMessage] {
+    for message in [.review(sample), .review(local), .reviewReceived(id: sample.id), .error(.reviewNotSaved), .error(.noReviewsFolder)] as [FerryMessage] {
         #expect(try FerryMessageCodec.decode(FerryMessageCodec.encode(message)) == message)
     }
     let id = ReviewID(rawValue: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!)
     let receipt = try FerryMessageCodec.encode(.reviewReceived(id: id))
     #expect(String(decoding: receipt, as: UTF8.self) == #"{"id":"11111111-1111-1111-1111-111111111111","kind":"reviewReceived"}"#)
+}
+
+/// The version stays 3, so a viewer that does not know the detail has to find the reason it does know.
+@Test func aMissingFolderIsADetailOfTheReasonOlderViewersKnow() throws {
+    let message = try FerryMessageCodec.encode(.error(.noReviewsFolder))
+    #expect(String(decoding: message, as: UTF8.self) == #"{"detail":"noReviewsFolder","kind":"error","reason":"reviewNotSaved"}"#)
+    let plain = try FerryMessageCodec.encode(.error(.reviewNotSaved))
+    #expect(String(decoding: plain, as: UTF8.self) == #"{"kind":"error","reason":"reviewNotSaved"}"#)
+    for detail in [#""later""#, #""notFound""#, "7", "null"] {
+        let json = #"{"kind":"error","reason":"reviewNotSaved","detail":\#(detail)}"#
+        #expect(try FerryMessageCodec.decode(Data(json.utf8)) == .error(.reviewNotSaved))
+    }
 }
 
 @Test func aReviewWithoutItsFieldsIsMalformed() {
@@ -97,6 +109,8 @@ func clientLearnsWhetherTheReviewWasSaved() async throws {
     try await client.start()
 
     await #expect(throws: FerryClientError.reviewNotSaved) { try await client.send(sample) }
+    server.onReview = { _, _ in .noFolder }
+    await #expect(throws: FerryClientError.noReviewsFolder) { try await client.send(sample) }
     let kept = KeptReviews()
     server.onReview = kept.keep
     try await client.send(sample)
@@ -114,7 +128,7 @@ func aReviewThatIsNeverAnsweredFails() async throws {
     defer { link.cancel(server) }
     server.onReview = { _, _ in
         try? await Task.sleep(for: .seconds(5))
-        return true
+        return .saved
     }
     server.serve(link.accepted, peer: FerryDeviceID())
     let client = FerryDocumentClient(
@@ -212,10 +226,10 @@ private final class KeptReviews {
     private(set) var reviews: [Review] = []
     private(set) var peers: [FerryDeviceID] = []
 
-    func keep(_ peer: FerryDeviceID, _ review: Review) async -> Bool {
+    func keep(_ peer: FerryDeviceID, _ review: Review) async -> ReviewReceipt {
         peers.append(peer)
         reviews.append(review)
-        return true
+        return .saved
     }
 }
 

@@ -192,7 +192,7 @@ private func review(
 #if os(macOS)
 @Test func aReviewIsSavedAndARetryReplacesIt() async throws {
     try await withTemporaryDirectory { parent in
-        let folder = ReviewFolder(directory: parent.appending(path: "Reviews"))
+        let folder = ReviewFolder(directory: parent)
         let first = review([ReviewItem(note: "one")])
         let url = try await folder.save(first)
         #expect(url.lastPathComponent == "PLAN review 3f2a9c10.md")
@@ -217,7 +217,9 @@ private func review(
 
 @Test func copyingAReviewNeverReplacesAFile() async throws {
     try await withTemporaryDirectory { parent in
-        let url = try await ReviewFolder(directory: parent.appending(path: "Reviews")).save(review([ReviewItem(note: "x")]))
+        let reviews = parent.appending(path: "Reviews")
+        try FileManager.default.createDirectory(at: reviews, withIntermediateDirectories: false)
+        let url = try await ReviewFolder(directory: reviews).save(review([ReviewItem(note: "x")]))
         let first = try await ReviewFolder.copy(url, into: parent)
         let second = try await ReviewFolder.copy(url, into: parent)
         #expect(first.lastPathComponent == "PLAN review 3f2a9c10.md")
@@ -229,13 +231,47 @@ private func review(
     }
 }
 
-@Test func aFolderThatCannotBeMadeIsAnError() async throws {
+@Test func aMissingFolderIsAnErrorAndIsNotMade() async throws {
     try await withTemporaryDirectory { parent in
-        let file = parent.appending(path: "file")
-        try Data().write(to: file)
-        await #expect(throws: ReviewFileError.notWritten) {
-            try await ReviewFolder(directory: file.appending(path: "Reviews")).save(review([ReviewItem(note: "x")]))
+        let missing = parent.appending(path: "Reviews")
+        await #expect(throws: ReviewFileError.noFolder) {
+            try await ReviewFolder(directory: missing).save(review([ReviewItem(note: "x")]))
         }
+        #expect(!FileManager.default.fileExists(atPath: missing.path))
+    }
+}
+
+@Test func aFolderThatCannotBeWrittenIsAnError() async throws {
+    try await withTemporaryDirectory { parent in
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: parent.path)
+        await #expect(throws: ReviewFileError.notWritten) {
+            try await ReviewFolder(directory: parent).save(review([ReviewItem(note: "x")]))
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: parent.path)
+    }
+}
+
+/// The bookmark follows the folder, and stops at the Trash or a folder that is gone.
+@Test func aReviewsFolderIsOpenedFromItsBookmark() async throws {
+    try await withTemporaryDirectory { parent in
+        let chosen = parent.appending(path: "Reviews", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: false)
+        let saved = try FolderBookmark(url: chosen, access: .readWrite).data
+
+        let moved = parent.appending(path: "Moved", directoryHint: .isDirectory)
+        try FileManager.default.moveItem(at: chosen, to: moved)
+        let bookmark = FolderBookmark(data: saved, access: .readWrite)
+        let access = try #require(bookmark.open())
+        #expect(access.url.lastPathComponent == "Moved")
+        let file = try await ReviewFolder(access).save(review([ReviewItem(note: "x")]))
+        #expect(FileManager.default.fileExists(atPath: moved.appending(path: file.lastPathComponent).path))
+
+        let trash = parent.appending(path: ".Trash", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: false)
+        try FileManager.default.moveItem(at: moved, to: trash.appending(path: "Moved"))
+        #expect(bookmark.open() == nil)
+        try FileManager.default.removeItem(at: trash)
+        #expect(bookmark.open() == nil)
     }
 }
 

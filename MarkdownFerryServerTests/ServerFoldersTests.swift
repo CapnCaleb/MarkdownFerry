@@ -87,10 +87,12 @@ func aDropSendsFilesAndFoldersWhereTheyBelong() async throws {
     let project = try TestProject()
     try project.write("one", to: ".ferry/one.md")
     try project.write("loose", to: "loose.md")
+    let saved = try TestDefaults()
     let session = ServerSession(
         advertise: false,
         keys: ServerMemoryKeyStore(),
-        savedFolders: try TestDefaults().store
+        savedFolders: saved.store,
+        savedReviewsFolder: saved.reviewsFolder
     )
     let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
     window.isReleasedWhenClosed = false
@@ -184,10 +186,10 @@ private final class FinderDrag: NSObject, NSDraggingInfo {
     ) {}
 }
 
-private struct NeverHappened: Error {}
+struct NeverHappened: Error {}
 
 @MainActor
-private func eventually(_ condition: () -> Bool) async throws {
+func eventually(_ condition: () -> Bool) async throws {
     let deadline = ContinuousClock.now.advanced(by: .seconds(10))
     while !condition() {
         guard ContinuousClock.now < deadline else { throw NeverHappened() }
@@ -217,10 +219,11 @@ private final class TestProject {
 }
 
 /// Saved folders kept apart from the app's own, and deleted afterward.
-private final class TestDefaults {
+final class TestDefaults {
     private let suite = "MarkdownFerryServerTests.\(UUID().uuidString)"
     private let defaults: UserDefaults
     var store: WatchedFolderStore { WatchedFolderStore(defaults: defaults) }
+    var reviewsFolder: ReviewsFolderStore { ReviewsFolderStore(defaults: defaults) }
 
     init() throws {
         defaults = try #require(UserDefaults(suiteName: suite))

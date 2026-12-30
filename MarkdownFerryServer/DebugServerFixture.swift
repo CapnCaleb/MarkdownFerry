@@ -16,6 +16,9 @@ import notify
 /// as a drag does, so this takes the same path as a drop from Finder. `com.caleb.markdownferry.server.unwatch` stops
 /// watching the folders on it.
 ///
+/// With it, `com.caleb.markdownferry.server.reviewsfolder` makes the folder on that pasteboard the reviews folder, as
+/// the open panel would, or forgets the reviews folder when the pasteboard is empty.
+///
 /// `-MFMemoryKeys <device id>` keeps pairing keys in memory, for a server with that id that leaves this Mac's real pairings alone.
 enum DebugServerFixture {
     private static let captureNotification = "com.caleb.markdownferry.server.capture"
@@ -24,6 +27,8 @@ enum DebugServerFixture {
     private static let unwatchNotification = "com.caleb.markdownferry.server.unwatch"
     private static var dropToken: Int32 = 0
     private static var unwatchToken: Int32 = 0
+    private static let reviewsFolderNotification = "com.caleb.markdownferry.server.reviewsfolder"
+    private static var reviewsFolderToken: Int32 = 0
 
     static func makeSession() -> ServerSession {
         guard let id = UserDefaults.standard.string(forKey: "MFMemoryKeys") else { return ServerSession() }
@@ -42,6 +47,17 @@ enum DebugServerFixture {
                     for folder in session.folders.folders where paths.contains(folder.path) {
                         session.folders.stop(folder.id)
                     }
+                }
+            }
+        }
+        if reviewsFolderToken == 0, let name = defaults.string(forKey: "MFDropPasteboard") {
+            notify_register_dispatch(reviewsFolderNotification, &reviewsFolderToken, .main) { _ in
+                MainActor.assumeIsolated {
+                    guard let folder = urls(on: NSPasteboard(name: .init(name))).first as URL? else {
+                        session.reviews.folder.forget()
+                        return
+                    }
+                    Task { await session.reviews.choose(folder) }
                 }
             }
         }

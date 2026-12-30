@@ -2,6 +2,24 @@ import Foundation
 import Network
 import Synchronization
 
+/// What became of a review that arrived.
+public enum ReviewReceipt: Equatable, Sendable {
+    /// It is on disk.
+    case saved
+    /// It could not be written.
+    case notSaved
+    /// There is no folder to write it in. It was not kept anywhere.
+    case noFolder
+
+    fileprivate func reply(to id: ReviewID) -> FerryMessage {
+        switch self {
+        case .saved: .reviewReceived(id: id)
+        case .notSaved: .error(.reviewNotSaved)
+        case .noFolder: .error(.noReviewsFolder)
+        }
+    }
+}
+
 /// Speaks the document protocol on connections that have already been admitted.
 ///
 /// Pairing owns the handshake. This type owns everything after it: hello, list, fetch, a review
@@ -21,10 +39,10 @@ public final class FerryDocumentServer {
     /// The name is already fitted. The Mac shows it for that trusted device.
     public var onHello: (@MainActor (FerryDeviceID, String) -> Void)?
 
-    /// Keeps a review from a peer that has said hello. The peer is told it arrived only after this returns true.
+    /// Keeps a review from a peer that has said hello. The peer is told what this returns.
     ///
-    /// False means it could not be saved. With no handler every review is refused.
-    public var onReview: (@MainActor (FerryDeviceID, Review) async -> Bool)?
+    /// With no handler every review is refused.
+    public var onReview: (@MainActor (FerryDeviceID, Review) async -> ReviewReceipt)?
 
     public init(registry: VendedDocumentRegistry) {
         self.registry = registry
@@ -81,8 +99,8 @@ public final class FerryDocumentServer {
                     case .keep(let review):
                         // The handler is copied out, so a slow disk does not keep the server alive.
                         let keep = self?.onReview
-                        let saved = await keep?(peer, review) ?? false
-                        guard await pipe.reply(saved ? .reviewReceived(id: review.id) : .error(.reviewNotSaved)) else {
+                        let receipt = await keep?(peer, review) ?? .notSaved
+                        guard await pipe.reply(receipt.reply(to: review.id)) else {
                             connection.cancel()
                             return
                         }
