@@ -25,7 +25,7 @@ It is free and open source under the MIT license. It comes with no warranty and 
 ## Getting it
 
 - **iPhone and iPad app:** coming soon to the App Store.
-- **Mac server:** coming soon as a download from [GitHub Releases](https://github.com/CapnCaleb/MarkdownFerry/releases). The Mac app is not on the Mac App Store.
+- **Mac server:** available as a download from [GitHub Releases](https://github.com/CapnCaleb/MarkdownFerry/releases/latest). The Mac app is not on the Mac App Store.
 - **From source:** see [For developers](#for-developers) below.
 
 The iPhone and iPad app needs iOS 27 or later, and the Mac app needs macOS 27 or later. Both devices need to be on the same Wi-Fi network.
