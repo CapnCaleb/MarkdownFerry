@@ -1,8 +1,59 @@
 # MarkdownFerry
 
+Read markdown from your Mac on your iPhone or iPad.
+
+MarkdownFerry is a hobby project by one indie developer, Caleb. It was built to help with planning and reviewing the markdown files that AI coding tools produce, such as plans, specs, and design docs. The idea is to read them away from your desk, for example on a walk, and send review notes back.
+
+It is free and open source under the MIT license. It comes with no warranty and no guaranteed support. Issues and pull requests are welcome, and responses are best-effort.
+
+## How it works
+
+- The Mac menu bar app shares the files you drop on it, or the folders you ask it to watch, such as a project's `.ferry` folder. Files from a watched folder are listed newest modified first.
+- You pair an iPhone or iPad once with a six-digit passcode over your local network. After that, the two remember each other.
+- Documents are read in memory only and are never saved on the iPhone or iPad. If the app is force-quit, open the document again to get the latest copy from the Mac.
+- In review mode, you clip quotes and add notes, then send them back to the Mac as a markdown file.
+
+## Highlights
+
+- Reading themes: Automatic, Paper, Sepia, Night, and Gridglow.
+- A heading list that jumps to any heading in the document.
+- Syntax highlighting for fenced code blocks in common languages.
+- Mermaid diagrams drawn on the device, with a full-screen view you can pinch to zoom.
+- A history of the names of documents you have opened, grouped by the computer they came from.
+- Markdown and plain-text files on the iPhone or iPad can be opened directly, and they are kept in memory the same way.
+
+## Getting it
+
+- **iPhone and iPad app:** coming soon to the App Store.
+- **Mac server:** coming soon as a download from [GitHub Releases](https://github.com/CapnCaleb/MarkdownFerry/releases). The Mac app is not on the Mac App Store.
+- **From source:** see [For developers](#for-developers) below.
+
+The iPhone and iPad app needs iOS 27 or later, and the Mac app needs macOS 27 or later. Both devices need to be on the same Wi-Fi network.
+
+## Using it with AI tools
+
+1. Have your coding agent write its plans and docs into a `.ferry` folder at the project root. This takes custom instructions in your agent's prompts.
+2. In the Mac app, click Watch Folder and choose that `.ferry` folder. It shows up on the phone as a section named after the project.
+3. Read the documents on your phone or iPad, and clip the passages you want to comment on and add notes.
+4. Send the review back to the Mac, then paste the saved review markdown into your agent so it can answer each point.
+
+## Links
+
+- [Privacy Policy](https://capncaleb.github.io/markdown-ferry-site/privacy/)
+- [Terms of Use](https://capncaleb.github.io/markdown-ferry-site/terms/)
+- [Support](https://capncaleb.github.io/markdown-ferry-site/support/)
+
+## License
+
+MarkdownFerry is released under the [MIT license](LICENSE). The third-party code it uses is listed under [Third-party notices](#third-party-notices).
+
+---
+
+## For developers
+
 MarkdownFerry is two apps. The Mac app sits in the menu bar. Drag a markdown or plain-text file onto its window and it vends that file to a paired iPhone or iPad. It can also watch a folder, such as a project's `.ferry`, and vend the markdown in it as it changes. The viewer finds the Mac on the local network and lists those files. On iPhone a document opens inside the app. On iPad it opens in its own window. History lists the names of files you have opened, under the computer they came from. The text stays in memory. Clip passages as you read, add notes, and send the review back to the Mac as a markdown file. The Mac app never renders markdown.
 
-The Mac app is signed with a Developer ID and notarized. It is not on the App Store. The iPhone and iPad app is free and open source.
+The Mac app is meant to be signed with a Developer ID and notarized, and distributed outside the App Store. The iPhone and iPad app is free and open source.
 
 ## Privacy
 
