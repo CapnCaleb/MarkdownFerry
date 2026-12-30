@@ -106,27 +106,10 @@ struct ServerReviewsView: View {
     }
 
     private func warning(_ title: String, detail: String) -> some View {
-        HStack(alignment: .top, spacing: ServerLayout.rowSpacing) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-                .font(.title2)
-                .accessibilityLabel("Warning")
-            VStack(alignment: .leading, spacing: ServerLayout.rowSpacing) {
-                VStack(alignment: .leading, spacing: ServerLayout.captionSpacing) {
-                    Text(title)
-                        .fontWeight(.semibold)
-                    Text(detail)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Button("Choose Folder…", action: chooseFolder)
-                    .buttonStyle(.borderedProminent)
-            }
+        ServerWarning(title, detail: detail) {
+            Button("Choose Folder…", action: chooseFolder)
+                .buttonStyle(.borderedProminent)
         }
-        .padding(ServerLayout.sectionSpacing)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.orange.opacity(ServerLayout.warningTint), in: .rect(cornerRadius: ServerLayout.rowSpacing))
     }
 
     private func chooseFolder() {

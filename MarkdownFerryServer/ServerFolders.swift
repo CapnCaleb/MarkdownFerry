@@ -103,6 +103,15 @@ final class ServerFolders {
         status = "Stopped watching \(folder.name)."
     }
 
+    /// Ends every watch and its sandbox access. The folders are still remembered. For quitting.
+    func close() {
+        for watch in watches.values {
+            watch.watcher.cancel()
+            watch.vendor.removeAll()
+        }
+        watches = [:]
+    }
+
     func importerFailed() {
         status = "The folder could not be opened."
     }

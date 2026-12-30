@@ -55,6 +55,15 @@ final class ServerDocuments {
         status = "Stopped vending \(name)."
     }
 
+    /// Stops vending everything and ends each file's sandbox access. For quitting.
+    func close() {
+        for document in documents {
+            registry.remove(document.id)
+        }
+        documents = []
+        paths = [:]
+    }
+
     func importerFailed() {
         status = "The file could not be opened."
     }

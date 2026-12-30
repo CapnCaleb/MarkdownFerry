@@ -198,7 +198,7 @@ func eventually(_ condition: () -> Bool) async throws {
 }
 
 /// A project named Kestrel with a `.ferry` folder, deleted when the test lets go of it.
-private final class TestProject {
+final class TestProject {
     private let base = URL.temporaryDirectory.appending(path: "MarkdownFerry-\(UUID().uuidString)", directoryHint: .isDirectory)
     var folder: URL { base.appending(path: "Kestrel", directoryHint: .isDirectory) }
     var ferry: URL { folder.appending(path: ".ferry", directoryHint: .isDirectory) }

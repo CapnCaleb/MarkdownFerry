@@ -81,6 +81,12 @@ final class ServerReviewsFolder {
         return NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder.directory.path)
     }
 
+    /// Ends the folder's sandbox access. It is still remembered. For quitting.
+    func close() {
+        bookmark = nil
+        folder = nil
+    }
+
     #if DEBUG
     /// Puts the app back to having no reviews folder, after a check from the command line.
     func forget() {

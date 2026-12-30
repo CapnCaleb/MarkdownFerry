@@ -16,28 +16,10 @@ func serverDocumentsRelease() {
     #expect(weakDocuments == nil)
 }
 
+/// `DebugServerFixture` looks for this. Without it the app hosting these tests would read this Mac's real pairing keys.
 @Test
-@MainActor
-func serverDevicesReleaseWithAStore() throws {
-    weak var weakDevices: ServerDevices?
-    do {
-        let devices = ServerDevices(pairing: try FerryPairing(store: ServerMemoryKeyStore()))
-        weakDevices = devices
-        #expect(devices.passcode?.digits.count == PairingPasscode.digitCount)
-        devices.notePaired()
-    }
-    #expect(weakDevices == nil)
-}
-
-@Test
-@MainActor
-func serverDevicesRelease() {
-    weak var weakDevices: ServerDevices?
-    do {
-        let devices = ServerDevices.unavailable()
-        weakDevices = devices
-    }
-    #expect(weakDevices == nil)
+func theTestHostIsRecognized() {
+    #expect(ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil)
 }
 
 @Test
@@ -97,31 +79,34 @@ func trustedDeviceLabelUsesTheHelloName() {
     #expect(!bare.showsName)
 }
 
-@Test
-@MainActor
-func unpairForwardsTheDevice() throws {
-    let devices = ServerDevices(pairing: try FerryPairing(store: ServerMemoryKeyStore()))
-    let peer = FerryDeviceID()
-    let forwarded = ForwardedPeer()
-    devices.onUnpair = { forwarded.peer = $0 }
-    devices.unpair(peer)
-    #expect(forwarded.peer == peer)
-    #expect(devices.trusted.isEmpty)
-    #expect(devices.passcode?.digits.count == PairingPasscode.digitCount)
-    devices.notePaired()
-    #expect(devices.passcode?.digits.count == PairingPasscode.digitCount)
-}
-
-@MainActor
-private final class ForwardedPeer {
-    var peer: FerryDeviceID?
-}
-
+/// Keys in memory, that can be made to refuse as the Keychain does.
 nonisolated final class ServerMemoryKeyStore: PairingKeyStore, Sendable {
     private let values = Mutex<[String: Data]>([:])
+    private let refusal = Mutex<(status: OSStatus, prefix: String)?>(nil)
+    private let readCount = Mutex(0)
+
+    /// How many items have been read, each of which macOS could ask about.
+    var reads: Int { readCount.withLock { $0 } }
+
+    /// Refuses to read accounts that start with `prefix`, or to delete anything.
+    func refuse(_ status: OSStatus, accounts prefix: String = "") {
+        refusal.withLock { $0 = (status, prefix) }
+    }
+
+    func allow() {
+        refusal.withLock { $0 = nil }
+    }
+
+    private func check(_ account: String) throws(PairingKeyStoreError) {
+        if let refusal = refusal.withLock({ $0 }), account.hasPrefix(refusal.prefix) {
+            throw .failed(refusal.status)
+        }
+    }
 
     func data(for account: String) throws(PairingKeyStoreError) -> Data? {
-        values.withLock { $0[account] }
+        readCount.withLock { $0 += 1 }
+        try check(account)
+        return values.withLock { $0[account] }
     }
 
     func set(_ data: Data, for account: String) throws(PairingKeyStoreError) {
@@ -131,6 +116,7 @@ nonisolated final class ServerMemoryKeyStore: PairingKeyStore, Sendable {
     }
 
     func remove(_ account: String) throws(PairingKeyStoreError) {
+        try check(account)
         values.withLock { stored in
             _ = stored.removeValue(forKey: account)
         }

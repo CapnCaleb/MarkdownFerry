@@ -145,6 +145,12 @@ final class ServerReviews {
         status = nil
     }
 
+    /// Lets go of the folder and of each listed review's. The files stay. For quitting.
+    func close() {
+        received = []
+        folder.close()
+    }
+
     private func missing(_ review: ReceivedReview) -> String {
         "\(review.fileName) is no longer in \(review.folder.directory.lastPathComponent)."
     }

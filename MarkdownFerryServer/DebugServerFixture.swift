@@ -20,6 +20,13 @@ import notify
 /// the open panel would, or forgets the reviews folder when the pasteboard is empty.
 ///
 /// `-MFMemoryKeys <device id>` keeps pairing keys in memory, for a server with that id that leaves this Mac's real pairings alone.
+/// `-MFKeychainFailures <count>` makes the first requests to that store fail, as if the Keychain refused them with
+/// `-MFKeychainStatus <OSStatus>`, written without its minus sign. Without it the status is a dismissed question.
+///
+/// `-MFHidePasscode YES` covers the passcode, for a screenshot.
+///
+/// The app that hosts the unit tests uses keys in memory and does not advertise, so running them never asks for the
+/// real ones.
 enum DebugServerFixture {
     private static let captureNotification = "com.caleb.markdownferry.server.capture"
     private static let dropNotification = "com.caleb.markdownferry.server.drop"
@@ -30,9 +37,19 @@ enum DebugServerFixture {
     private static let reviewsFolderNotification = "com.caleb.markdownferry.server.reviewsfolder"
     private static var reviewsFolderToken: Int32 = 0
 
+    static var hidesPasscode: Bool { UserDefaults.standard.bool(forKey: "MFHidePasscode") }
+
     static func makeSession() -> ServerSession {
-        guard let id = UserDefaults.standard.string(forKey: "MFMemoryKeys") else { return ServerSession() }
-        return ServerSession(keys: DebugKeyStore(deviceID: id))
+        let defaults = UserDefaults.standard
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return ServerSession(advertise: false, keys: DebugKeyStore(deviceID: UUID().uuidString))
+        }
+        guard let id = defaults.string(forKey: "MFMemoryKeys") else { return ServerSession() }
+        let given = defaults.integer(forKey: "MFKeychainStatus")
+        let status = given == 0 ? errSecUserCanceled : -OSStatus(given)
+        return ServerSession(
+            keys: DebugKeyStore(deviceID: id, failures: defaults.integer(forKey: "MFKeychainFailures"), status: status)
+        )
     }
 
     static func start(_ session: ServerSession) {
@@ -90,16 +107,22 @@ enum DebugServerFixture {
 
 nonisolated private final class DebugKeyStore: PairingKeyStore {
     private let values: Mutex<[String: Data]>
+    private let failuresLeft: Mutex<Int>
+    private let status: OSStatus
 
-    init(deviceID: String) {
+    init(deviceID: String, failures: Int = 0, status: OSStatus = errSecSuccess) {
         values = Mutex(["device": Data(deviceID.utf8)])
+        failuresLeft = Mutex(failures)
+        self.status = status
     }
 
     func data(for account: String) throws(PairingKeyStoreError) -> Data? {
-        values.withLock { $0[account] }
+        try failIfAsked()
+        return values.withLock { $0[account] }
     }
 
     func set(_ data: Data, for account: String) throws(PairingKeyStoreError) {
+        try failIfAsked()
         values.withLock { $0[account] = data }
     }
 
@@ -109,6 +132,17 @@ nonisolated private final class DebugKeyStore: PairingKeyStore {
 
     func accounts() throws(PairingKeyStoreError) -> [String] {
         values.withLock { Array($0.keys) }
+    }
+
+    private func failIfAsked() throws(PairingKeyStoreError) {
+        let fails = failuresLeft.withLock { left in
+            guard left > 0 else { return false }
+            left -= 1
+            return true
+        }
+        if fails {
+            throw .failed(status)
+        }
     }
 }
 #endif

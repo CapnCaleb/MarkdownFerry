@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Network
 import Observation
@@ -19,7 +20,8 @@ final class ServerSession {
 
     @ObservationIgnored private let documentServer: FerryDocumentServer
     @ObservationIgnored private var advertiser: FerryAdvertiser?
-    @ObservationIgnored private let pairing: FerryPairing?
+    /// Ends when the session is released.
+    @ObservationIgnored private var quitting: NotificationCenter.ObservationToken?
     /// In-flight handshakes. `deinit` cancels them; the handshake task does not keep the session alive.
     nonisolated private let handshakes = HandshakeBox()
 
@@ -36,48 +38,46 @@ final class ServerSession {
         folders = ServerFolders(registry: registry, store: savedFolders)
         documentServer = FerryDocumentServer(registry: registry)
 
-        let stored: FerryPairing?
-        do {
-            stored = try FerryPairing(store: keys)
-        } catch {
-            stored = nil
+        let devices = ServerDevices(keys: keys)
+        self.devices = devices
+        devices.onOpen = { [weak self] pairing in
+            guard advertise else { return }
+            self?.publish(pairing)
         }
-        pairing = stored
-        advertiser = nil
-
-        if let stored {
-            let devices = ServerDevices(pairing: stored)
-            self.devices = devices
-            devices.onUnpair = { [weak self] peer in
-                self?.didUnpair(peer)
-            }
-            documentServer.onHello = { [weak self] peer, name in
-                self?.devices.remember(name, for: peer)
-            }
-            documentServer.onReview = { [weak self] peer, review in
-                guard let self else { return .notSaved }
-                return await reviews.receive(review, from: devices.label(for: peer))
-            }
-            reviews.onArrival = ReviewArrivalNotice.post
-            reviews.onRefusal = ReviewArrivalNotice.postNoFolder
-            if advertise {
-                publish(pairing: stored, devices: devices)
-            }
-        } else {
-            devices = .unavailable()
+        devices.onFailure = { [weak self] in
+            self?.advertiser = nil
         }
+        devices.onReset = { [weak self] in
+            self?.disconnectEveryone()
+        }
+        devices.onUnpair = { [weak self] peer in
+            self?.didUnpair(peer)
+        }
+        documentServer.onHello = { [weak self] peer, name in
+            self?.devices.remember(name, for: peer)
+        }
+        documentServer.onReview = { [weak self] peer, review in
+            guard let self else { return .notSaved }
+            return await reviews.receive(review, from: devices.label(for: peer))
+        }
+        reviews.onArrival = ReviewArrivalNotice.post
+        reviews.onRefusal = ReviewArrivalNotice.postNoFolder
+        quitting = NotificationCenter.default.addObserver(of: NSApplication.self, for: .willTerminate) { [weak self] _ in
+            self?.shutDown()
+        }
+        // The Keychain can wait for an answer from the person, and this task does not keep the session alive.
+        Task { await devices.open() }
     }
 
-    /// A window preview. No keychain, and nothing is published.
+    /// A window preview. The keychain is never read, and nothing is published.
     static var preview: ServerSession {
         let registry = VendedDocumentRegistry()
         return ServerSession(
             documents: ServerDocuments(registry: registry),
             folders: ServerFolders(registry: registry, store: nil),
-            devices: .unavailable(),
+            devices: ServerDevices(keys: KeychainPairingKeyStore()),
             reviews: ServerReviews(folder: ServerReviewsFolder(store: nil)),
-            documentServer: FerryDocumentServer(registry: registry),
-            pairing: nil
+            documentServer: FerryDocumentServer(registry: registry)
         )
     }
 
@@ -86,29 +86,42 @@ final class ServerSession {
         folders: ServerFolders,
         devices: ServerDevices,
         reviews: ServerReviews,
-        documentServer: FerryDocumentServer,
-        pairing: FerryPairing?
+        documentServer: FerryDocumentServer
     ) {
         self.documents = documents
         self.folders = folders
         self.devices = devices
         self.reviews = reviews
         self.documentServer = documentServer
-        self.pairing = pairing
-        advertiser = nil
     }
 
     deinit {
         handshakes.cancelAll()
     }
 
-    private func publish(pairing: FerryPairing, devices: ServerDevices) {
+    /// Withdraws the Mac from the network, closes every connection, and lets go of every file and folder.
+    ///
+    /// Runs however the app quits: the button, Command-Q, logging out, or shutting down.
+    func shutDown() {
+        devices.onOpen = { _ in }
+        disconnectEveryone()
+        documents.close()
+        folders.close()
+        reviews.close()
+    }
+
+    private func disconnectEveryone() {
+        advertiser = nil
+        handshakes.cancelAll()
+        documentServer.disconnectAll()
+    }
+
+    private func publish(_ pairing: FerryPairing) {
         let name = FerryService.fitting(Host.current().localizedName ?? "")
         let advertiser = FerryAdvertiser(deviceID: pairing.localDeviceID, serviceName: name)
         self.advertiser = advertiser
-        advertiser.makeParameters = { [pairing, devices] in
-            guard let passcode = devices.passcode else { return nil }
-            return try? pairing.listenerParameters(passcode: passcode)
+        advertiser.makeParameters = { [devices] in
+            devices.listenerParameters()
         }
         advertiser.onConnection = { [weak self] connection in
             self?.accept(connection)
@@ -117,7 +130,7 @@ final class ServerSession {
     }
 
     private func accept(_ connection: NWConnection) {
-        let pairing = pairing
+        let pairing = devices.pairing
         let token = handshakes.add(connection)
         Task { [weak self] in
             defer { self?.handshakes.remove(token) }
@@ -125,7 +138,7 @@ final class ServerSession {
                 connection.cancel()
                 return
             }
-            do {
+            do throws(PairingError) {
                 let admission = try await pairing.receive(connection)
                 guard let self else {
                     connection.cancel()
@@ -135,6 +148,7 @@ final class ServerSession {
                 self.admit(admission, on: connection)
             } catch {
                 connection.cancel()
+                self?.devices.noteHandshakeFailure(error)
             }
         }
     }
