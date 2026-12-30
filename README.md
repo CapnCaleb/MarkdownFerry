@@ -123,6 +123,13 @@ The first time each app looks at the local network, the system asks for permissi
 5. The plus button on History opens a markdown or plain-text file on this device. It is read into memory. On iPhone it fills the app, and the close button dismisses it. On iPad it opens in its own window. The name is listed under On This iPhone or On This iPad. Open In does the same, including when Files launches the app. The viewer does not keep a bookmark. The reader toolbar has Review, the heading list, the theme, and scroll to top. Review stays visible the longest, then the heading list. Theme and scroll to top move into the overflow menu when the bar is short. Reload appears there when the Mac has a newer copy.
 6. Filter History to one computer from the toolbar. Swipe a name to remove it, or clear the list. That removes names only.
 7. Unpair from the phone's library or from the Mac's trusted-device list. The next connection needs a new code.
+8. To quit the Mac app, click Quit MarkdownFerry at the bottom of its window or of the menu bar panel, or press Command-Q there. Devices cannot connect until it is opened again.
+
+### If the Mac can't read its pairing keys
+
+The Mac keeps its pairing keys in the login keychain. macOS may ask before MarkdownFerry uses them, once for each key, most often after a build from Xcode is replaced by the downloaded app or the other way around. Choose Always Allow each time.
+
+If a request is denied or dismissed, the Pairing section says so, and devices cannot connect. Click Try Again to be asked again. If that does not help, Reset Pairing deletes MarkdownFerry's pairing keys from the Mac and makes new ones, and every iPhone and iPad has to pair again. Details are in `docs/decisions/0026-quitting-and-keychain-refusals.md`.
 
 ## License
 

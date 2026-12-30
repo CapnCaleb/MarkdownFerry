@@ -50,26 +50,29 @@ Each file has one owner and one job. Change a file only to do that job.
 | File | Job |
 | --- | --- |
 | `MarkdownFerryServer/MarkdownFerryServerApp.swift` | Menu bar ferry and its window, hidden Dock icon, and the server window scene. |
-| `MarkdownFerryServer/ServerWindowView.swift` | Server window: vended files, watched folders, received reviews, trusted devices, and the drop target. Renders no markdown. |
+| `MarkdownFerryServer/ServerWindowView.swift` | Server window: vended files, watched folders, received reviews, trusted devices, Quit, and the drop target. Renders no markdown. |
+| `MarkdownFerryServer/QuitButton.swift` | Quit MarkdownFerry and its Command-Q, for the window, the panel, and the app menu. |
+| `MarkdownFerryServer/ServerWarning.swift` | The warning box the Reviews and Pairing sections share. |
 | `MarkdownFerryServer/ServerDocumentsView.swift` | Vended-file list, remove controls, and the import button. |
-| `MarkdownFerryServer/ServerDevicesView.swift` | Current passcode and the trusted-device list with unpair. Shows a hello name when it has one. |
+| `MarkdownFerryServer/ServerDevicesView.swift` | Current passcode and the trusted-device list with unpair, or why the pairing keys cannot be read, with Try Again and Reset Pairing. Shows a hello name when it has one. |
 | `MarkdownFerryServer/ServerDocuments.swift` | Screen model for the vended-file list. Bookmarks stay in memory. |
 | `MarkdownFerryServer/ServerFolders.swift` | Screen model for the watched folders: watch, stop, reveal, and remembering them. |
 | `MarkdownFerryServer/ServerFoldersView.swift` | Watched-folder rows and the Watch Folder button. |
 | `MarkdownFerryServer/WatchedFolderStore.swift` | Folder ids and bookmarks in UserDefaults. No file names. |
 | `MarkdownFerryServer/ServerDrop.swift` | Sorts a drop on the window into files to vend and folders to watch. |
-| `MarkdownFerryServer/ServerDevices.swift` | Screen model for the passcode and trusted devices, named from hello. |
+| `MarkdownFerryServer/ServerDevices.swift` | Screen model for the passcode and trusted devices, named from hello: reading the pairing keys, retrying, and resetting them. |
 | `MarkdownFerryServer/ServerReviews.swift` | Screen model for the reviews received since launch, turning one away when there is no folder, and the file a row drags out. |
 | `MarkdownFerryServer/ServerReviewsFolder.swift` | Screen model for the reviews folder: choosing, finding, and remembering it. |
 | `MarkdownFerryServer/ReviewsFolderStore.swift` | The reviews folder's bookmark, name, and path in UserDefaults. |
 | `MarkdownFerryServer/ReviewsFolderPanel.swift` | The open panel that picks it. |
 | `MarkdownFerryServer/ServerReviewsView.swift` | The reviews folder or its warning, received-review rows, drag-out, and the save, reveal, and remove menu. |
 | `MarkdownFerryServer/ReviewArrivalNotice.swift` | The quiet notifications for a received review and for one with no folder to go in. |
-| `MarkdownFerryServer/DebugServerFixture.swift` | Debug builds only. A vended document, drops and stops from a named pasteboard, in-memory pairing keys, and a picture of the window, from launch arguments. |
-| `MarkdownFerryServer/ServerSession.swift` | Pairing, Bonjour, document sessions, and handing a received review to its model. Admitted connections stay open. A handshake does not keep the session alive. |
+| `MarkdownFerryServer/DebugServerFixture.swift` | Debug builds only. A vended document, drops and stops from a named pasteboard, in-memory pairing keys that can refuse, a covered passcode, and a picture of the window, from launch arguments. The unit tests' host uses in-memory keys. |
+| `MarkdownFerryServer/ServerSession.swift` | Pairing, Bonjour, document sessions, handing a received review to its model, and shutting all of it down on quit. Admitted connections stay open. A handshake does not keep the session alive. |
 | `MarkdownFerryServer/VendedFileRules.swift` | Which files can be vended, and how a row names them. |
 | `MarkdownFerryServer/Assets.xcassets` | Server asset catalog: the accent color, and the menu bar ferry. |
-| `MarkdownFerryServerTests/ServerModelTests.swift` | Lifetime tests for the three screen models, and file-kind checks. |
+| `MarkdownFerryServerTests/ServerModelTests.swift` | Lifetime tests for the documents model and the session, file-kind checks, and the in-memory key store. |
+| `MarkdownFerryServerTests/ServerDevicesTests.swift` | Refused keys, trying again, resetting, unpairing, shutting down, and the model's lifetime. |
 | `MarkdownFerryServerTests/ServerFoldersTests.swift` | Watching, relaunch, unavailable folders, a mixed drop on the real window, and the model's lifetime. |
 | `MarkdownFerryServerTests/ServerReviewsTests.swift` | Receiving, saving, copying, removing, and dragging a review, and the model's lifetime. |
 | `MarkdownFerryServerTests/ServerReviewsFolderTests.swift` | No folder, remembering, following a move, a folder that is gone, and the model's lifetime. |
@@ -105,9 +108,9 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/FerryService.swift` | Bonjour service type, instance-name limit, and device-id TXT record. |
 | `FerryKit/Sources/FerryKit/FerryDeviceID.swift` | Stable id of one install. |
 | `FerryKit/Sources/FerryKit/FerryDeviceName.swift` | Trims the device name hello carries. |
-| `FerryKit/Sources/FerryKit/PairingKeyStore.swift` | Keychain protocol and the generic-password store: the data-protection keychain on iOS, the login keychain on macOS. Logs a refused request's status. |
+| `FerryKit/Sources/FerryKit/PairingKeyStore.swift` | Keychain protocol and the generic-password store: the data-protection keychain on iOS, the login keychain on macOS. Logs a refused request's status, and says whether a person denied it. |
 | `FerryKit/Sources/FerryKit/PairingTranscript.swift` | Bytes of one passcode pairing exchange. |
-| `FerryKit/Sources/FerryKit/FerryPairing.swift` | Passcode, TLS pre-shared keys without session resumption, trust, device name, and unpair. |
+| `FerryKit/Sources/FerryKit/FerryPairing.swift` | Passcode, TLS pre-shared keys without session resumption, trust, device name, unpair, and reset. |
 | `FerryKit/Sources/FerryKit/FerryAdvertiser.swift` | Advertises the Mac and accepts connections. Cancels the listener when released. |
 | `FerryKit/Sources/FerryKit/FerryBrowser.swift` | Browses for Macs and reads their device ids. Cancels the browser when released. |
 | `FerryKit/Sources/FerryKit/VendedFileSource.swift` | Read and watch seams for one vended file. |
@@ -143,6 +146,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Tests/FerryKitTests/MemoryPairingKeyStore.swift` | In-memory `PairingKeyStore` for tests. |
 | `FerryKit/Tests/FerryKitTests/DiscoveryTests.swift` | Service name, TXT record, passcode shape, and device id. |
 | `FerryKit/Tests/FerryKitTests/PairingTests.swift` | Passcode TLS, stored-key reconnect, device name, and unpair over loopback. |
+| `FerryKit/Tests/FerryKitTests/PairingStoreTests.swift` | Which keychain statuses count as denied, and reset. |
 | `FerryKit/Tests/FerryKitTests/VendedDocumentTests.swift` | Fresh reads, change notices, bookmark watches, and a watched file that is released. |
 | `FerryKit/Tests/FerryKitTests/FolderTests.swift` | Folder names, scans, which events matter, live watching, moves, deletion, and the watcher's lifetime. |
 | `FerryKit/Tests/FerryKitTests/DocumentSectionTests.swift` | Sections, their order, and newest first. |
@@ -199,6 +203,8 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0020-received-reviews.md` | The reviews folder, the Mac's list, and its entitlements. |
 | `docs/decisions/0021-mac-login-keychain.md` | Why the Mac's pairing keys are in the login keychain, its signing team, and the keychain log. |
 | `docs/decisions/0025-chosen-reviews-folder.md` | The chosen reviews folder, no sandbox exception, and what happens without one. |
+| `docs/decisions/0026-quitting-and-keychain-refusals.md` | Quit, reading the pairing keys again after a refusal, and Reset Pairing. |
 | `scripts/release-mac.sh` | Archives, notarizes, staples, and zips the Mac app. Team ID and notary profile come from the environment. |
 | `README.md` | What the apps are, privacy, how to build and pair, the license, third-party notices, and the release checklist. |
+| `CHANGELOG.md` | What changed in each release. |
 | `LICENSE` | MIT license. Copyright holder Caleb. |
