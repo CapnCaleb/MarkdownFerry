@@ -18,7 +18,7 @@ A review is your clips and notes. It is in memory on the iPhone or iPad, like th
 
 This is meant to be a good citizen, not a high-security vault.
 
-The Mac app remembers which folders it watches. It never writes into them.
+The Mac app remembers which folders it watches. It never writes into one, unless you choose it as the reviews folder.
 
 ## Watched folders
 
@@ -34,7 +34,9 @@ Select text in a document or a code block and choose Clip. The Review button in 
 
 For a document from a Mac, Send returns the review to that Mac. It is cleared once the Mac has saved it. If the Mac cannot be reached, the review stays and you can send it again. For a file opened on the device, the button is the system share sheet.
 
-The Mac saves each review in `~/Documents/MarkdownFerry Reviews/` and lists the ones received since it was opened. Drag a row out as a `.md` file, or use its menu to save a copy to Downloads or the Desktop, show it in Finder, or remove it from the list. Removing a row keeps the file. macOS may ask once for access to Documents.
+Choose a reviews folder on the Mac first, with Choose Folder in its Reviews section. `MarkdownFerry Reviews` in Documents is suggested, and the panel can make a new folder. The Mac remembers it, and follows it if you move it. Until there is one, reviews are not saved: the phone says so and keeps the review. Details are in `docs/decisions/0025-chosen-reviews-folder.md`.
+
+The Mac saves each review in that folder and lists the ones received since it was opened. Drag a row out as a `.md` file, or use its menu to save a copy to Downloads or the Desktop, show it in Finder, or remove it from the list. Removing a row keeps the file.
 
 The file names the document and its version, and gives every item an id, so an agent can answer each one. The format is in `docs/decisions/0018-review-mode.md`.
 

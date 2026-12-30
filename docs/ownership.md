@@ -59,9 +59,12 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerryServer/WatchedFolderStore.swift` | Folder ids and bookmarks in UserDefaults. No file names. |
 | `MarkdownFerryServer/ServerDrop.swift` | Sorts a drop on the window into files to vend and folders to watch. |
 | `MarkdownFerryServer/ServerDevices.swift` | Screen model for the passcode and trusted devices, named from hello. |
-| `MarkdownFerryServer/ServerReviews.swift` | Screen model for the reviews received since launch, and the file a row drags out. |
-| `MarkdownFerryServer/ServerReviewsView.swift` | Received-review rows, drag-out, and the save, reveal, and remove menu. |
-| `MarkdownFerryServer/ReviewArrivalNotice.swift` | The quiet notification for a received review. |
+| `MarkdownFerryServer/ServerReviews.swift` | Screen model for the reviews received since launch, turning one away when there is no folder, and the file a row drags out. |
+| `MarkdownFerryServer/ServerReviewsFolder.swift` | Screen model for the reviews folder: choosing, finding, and remembering it. |
+| `MarkdownFerryServer/ReviewsFolderStore.swift` | The reviews folder's bookmark, name, and path in UserDefaults. |
+| `MarkdownFerryServer/ReviewsFolderPanel.swift` | The open panel that picks it. |
+| `MarkdownFerryServer/ServerReviewsView.swift` | The reviews folder or its warning, received-review rows, drag-out, and the save, reveal, and remove menu. |
+| `MarkdownFerryServer/ReviewArrivalNotice.swift` | The quiet notifications for a received review and for one with no folder to go in. |
 | `MarkdownFerryServer/DebugServerFixture.swift` | Debug builds only. A vended document, drops and stops from a named pasteboard, in-memory pairing keys, and a picture of the window, from launch arguments. |
 | `MarkdownFerryServer/ServerSession.swift` | Pairing, Bonjour, document sessions, and handing a received review to its model. Admitted connections stay open. A handshake does not keep the session alive. |
 | `MarkdownFerryServer/VendedFileRules.swift` | Which files can be vended, and how a row names them. |
@@ -69,6 +72,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerryServerTests/ServerModelTests.swift` | Lifetime tests for the three screen models, and file-kind checks. |
 | `MarkdownFerryServerTests/ServerFoldersTests.swift` | Watching, relaunch, unavailable folders, a mixed drop on the real window, and the model's lifetime. |
 | `MarkdownFerryServerTests/ServerReviewsTests.swift` | Receiving, saving, copying, removing, and dragging a review, and the model's lifetime. |
+| `MarkdownFerryServerTests/ServerReviewsFolderTests.swift` | No folder, remembering, following a move, a folder that is gone, and the model's lifetime. |
 
 ## MarkdownFerryTests
 
@@ -116,7 +120,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/MarkdownPresentation.swift` | Per-run style attribute the viewer turns into a system font, color, and optional heading shadow. |
 | `FerryKit/Sources/FerryKit/RenderedMarkdown.swift` | Parses markdown into an attributed string, one character per code block, and a heading outline. |
 | `FerryKit/Sources/FerryKit/SecurityScopedFileSource.swift` | macOS bookmark, fresh read, and file-system watch for one vended file. |
-| `FerryKit/Sources/FerryKit/FolderBookmark.swift` | macOS read-only bookmark of a watched folder. It can be saved. |
+| `FerryKit/Sources/FerryKit/FolderBookmark.swift` | macOS bookmark of a folder, read-only for a watched one and read-write for the reviews folder, and the sandbox access it opens. It can be saved. |
 | `FerryKit/Sources/FerryKit/FolderScanner.swift` | macOS folder naming, the recursive markdown scan, and reading one watched file. Writes nothing. |
 | `FerryKit/Sources/FerryKit/FolderEventStream.swift` | macOS FSEvents stream, and which events matter. |
 | `FerryKit/Sources/FerryKit/FolderWatcher.swift` | macOS debounced scans of one folder, its sandbox access, and following a move. |
@@ -130,7 +134,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `FerryKit/Sources/FerryKit/Review.swift` | A review, its items, and their quotes and ids. |
 | `FerryKit/Sources/FerryKit/ReviewDraft.swift` | The review being written: add, note, move, remove, and what is left after a send. |
 | `FerryKit/Sources/FerryKit/ReviewMarkdown.swift` | The review as markdown, and its file name. |
-| `FerryKit/Sources/FerryKit/ReviewFolder.swift` | macOS. Saves a review in the reviews folder and copies it elsewhere without replacing a file. |
+| `FerryKit/Sources/FerryKit/ReviewFolder.swift` | macOS. Saves a review in the chosen folder and copies it elsewhere without replacing a file. |
 | `FerryKit/Tests/FerryKitTests/FerryKitTests.swift` | Proves the package tests run. |
 | `FerryKit/Tests/FerryKitTests/MessageRoundTripTests.swift` | Message and header round trips. |
 | `FerryKit/Tests/FerryKitTests/FramingTests.swift` | Split, coalesced, oversize, and malformed frames. |
@@ -165,7 +169,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `MarkdownFerry.xcodeproj/xcshareddata/xcschemes/MarkdownFerryServer.xcscheme` | Builds, tests, and runs the menu bar server. |
 | `Config/MarkdownFerry-Info.plist` | Viewer local-network usage string, Bonjour service list, and document types for Open In. |
 | `Config/MarkdownFerryServer-Info.plist` | Server local-network and Documents usage strings, and Bonjour service list. |
-| `Config/MarkdownFerryServer.entitlements` | Sandbox network server and client, the reviews folder, Downloads, and files picked in a panel, for the menu bar app. |
+| `Config/MarkdownFerryServer.entitlements` | Sandbox network server and client, Downloads, and files and folders picked in a panel, for the menu bar app. No temporary exception. |
 
 ## Docs
 
@@ -194,6 +198,7 @@ Each file has one owner and one job. Change a file only to do that job.
 | `docs/decisions/0019-review-message.md` | The review message, protocol version 2, and no TLS resumption. |
 | `docs/decisions/0020-received-reviews.md` | The reviews folder, the Mac's list, and its entitlements. |
 | `docs/decisions/0021-mac-login-keychain.md` | Why the Mac's pairing keys are in the login keychain, its signing team, and the keychain log. |
+| `docs/decisions/0025-chosen-reviews-folder.md` | The chosen reviews folder, no sandbox exception, and what happens without one. |
 | `scripts/release-mac.sh` | Archives, notarizes, staples, and zips the Mac app. Team ID and notary profile come from the environment. |
 | `README.md` | What the apps are, privacy, how to build and pair, the license, third-party notices, and the release checklist. |
 | `LICENSE` | MIT license. Copyright holder Caleb. |
