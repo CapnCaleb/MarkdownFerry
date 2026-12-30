@@ -1,7 +1,9 @@
 import CoreTransferable
 import FerryKit
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
 import UniformTypeIdentifiers
 @testable import MarkdownFerry
 
@@ -81,6 +83,38 @@ func aFailedSendKeepsEverythingAndRetriesTheSameReview() async throws {
     #expect(model.delivery == .sent)
     #expect(channel.attempts.count == 2)
     #expect(channel.attempts[0].id == channel.attempts[1].id)
+}
+
+/// Typing leaves one trailing button, Done. Ending it brings Edit and Share back.
+@Test
+@MainActor
+func typingANoteLeavesOnlyDoneInTheBar() async throws {
+    let model = ReviewModel(channel: nil)
+    model.setNote("one", for: model.addNote())
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.rootViewController = UIHostingController(rootView: ReviewView(model: model, document: document))
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    func trailing() -> Int {
+        firstSubview(of: UINavigationBar.self, in: window)?.topItem?.trailingItemGroups.flatMap(\.barButtonItems).count ?? 0
+    }
+    try await until { trailing() == 2 && firstSubview(of: UITextView.self, in: window) != nil }
+    let field = try #require(firstSubview(of: UITextView.self, in: window))
+    #expect(field.becomeFirstResponder())
+    try await until { trailing() == 1 }
+    field.resignFirstResponder()
+    try await until { trailing() == 2 }
+}
+
+@MainActor
+private func until(_ condition: () -> Bool) async throws {
+    struct NeverHappened: Error {}
+    let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+    while !condition() {
+        guard ContinuousClock.now < deadline else { throw NeverHappened() }
+        try await Task.sleep(for: .milliseconds(20))
+    }
 }
 
 @Test

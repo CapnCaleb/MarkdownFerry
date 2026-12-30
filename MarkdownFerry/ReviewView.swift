@@ -107,6 +107,22 @@ struct ReviewView: View {
                 dismiss()
             }
         }
+        // Return starts a new line in a note, so typing needs its own way out. It takes the place of everything
+        // but Close, so nothing floats over the keyboard.
+        if focusedNote != nil {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") {
+                    focusedNote = nil
+                }
+            }
+        } else {
+            reviewActions
+        }
+    }
+
+    /// The controls for the whole review, while no note is being typed.
+    @ToolbarContentBuilder
+    private var reviewActions: some ToolbarContent {
         if !model.items.isEmpty {
             ToolbarItem(placement: .topBarTrailing) {
                 EditButton()
@@ -116,13 +132,6 @@ struct ReviewView: View {
         if model.macName == nil || !model.items.isEmpty {
             ToolbarItem(placement: .confirmationAction) {
                 deliver
-            }
-        }
-        // Return starts a new line in a note, so the keyboard needs its own way out.
-        ToolbarItemGroup(placement: .keyboard) {
-            Spacer()
-            Button("Done") {
-                focusedNote = nil
             }
         }
         ToolbarItem(placement: .bottomBar) {
