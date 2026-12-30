@@ -3,9 +3,9 @@ import SwiftUI
 /// Sizes for the server window. The menu bar panel and the normal window share them.
 enum ServerLayout {
     static let minimumWidth: CGFloat = 320
-    static let minimumHeight: CGFloat = 730
+    static let minimumHeight: CGFloat = 770
     static let width: CGFloat = 360
-    static let height: CGFloat = 850
+    static let height: CGFloat = 890
     /// Room for two watched folders. The rest scroll.
     static let foldersHeight: CGFloat = 120
     /// Room for three received reviews. The rest scroll.
@@ -45,11 +45,18 @@ struct MarkdownFerryServerApp: App {
             ServerWindowView(session: session)
                 #if DEBUG
                 .onAppear { DebugServerFixture.start(session) }
+                .redacted(reason: DebugServerFixture.hidesPasscode ? .privacy : [])
                 #endif
         }
         .defaultLaunchBehavior(.presented)
         .defaultSize(width: ServerLayout.width, height: ServerLayout.height)
         .restorationBehavior(.disabled)
+        .commands {
+            // The menu bar is hidden, but its shortcuts work whenever this app is active.
+            CommandGroup(replacing: .appTermination) {
+                QuitButton()
+            }
+        }
         // A review was turned away. The warning comes into view, and the panel waits for a click.
         .onChange(of: session.reviews.refusalCount) {
             openWindow(id: ServerWindow.id)
