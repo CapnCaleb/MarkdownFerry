@@ -7,6 +7,14 @@ public enum PairingKeyStoreError: Error, Equatable, Sendable, CustomStringConver
     /// The keychain refused the request. The status is the Security framework result.
     case failed(OSStatus)
 
+    /// Whether a person refused: Deny or a dismissed question, a cancelled unlock, or a wrong keychain password.
+    public var isDenied: Bool {
+        switch self {
+        case .failed(let status):
+            [errSecUserCanceled, errSecAuthFailed, errSecNoAccessForItem].contains(status)
+        }
+    }
+
     public var description: String {
         switch self {
         case .failed(let status):

@@ -31,4 +31,22 @@ import Testing
     try store.remove("item")
     #expect(try store.data(for: "item") == nil)
 }
+
+@Test func resetDeletesOnlyItsOwnServiceFromTheMacKeychain() throws {
+    let prefix = "com.caleb.markdownferry.pairing.tests.\(UUID().uuidString)"
+    let store = KeychainPairingKeyStore(service: prefix)
+    let other = KeychainPairingKeyStore(service: prefix + ".other")
+    defer {
+        try? FerryPairing.reset(store)
+        try? FerryPairing.reset(other)
+    }
+    let before = try FerryPairing(store: store)
+    try before.rememberDeviceName("Phone", for: FerryDeviceID())
+    let untouched = try FerryPairing(store: other)
+
+    try FerryPairing.reset(store)
+    #expect(try store.accounts().isEmpty)
+    #expect(try FerryPairing(store: store).localDeviceID != before.localDeviceID)
+    #expect(try FerryPairing(store: other).localDeviceID == untouched.localDeviceID)
+}
 #endif

@@ -99,7 +99,7 @@ public enum FerryClientError: Error, Equatable, Sendable, CustomStringConvertibl
             self = .notPaired
         case .handshakeFailed:
             self = .handshakeFailed
-        case .storeFailed:
+        case .storeFailed, .storeDenied:
             self = .storeFailed
         }
     }

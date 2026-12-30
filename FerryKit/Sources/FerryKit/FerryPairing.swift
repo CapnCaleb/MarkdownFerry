@@ -52,6 +52,12 @@ public enum PairingError: Error, Equatable, Sendable, CustomStringConvertible {
     case handshakeFailed
     /// The key store could not read or write.
     case storeFailed
+    /// Someone was asked to let this app use its keys, and said no or dismissed the question.
+    case storeDenied
+
+    init(_ error: PairingKeyStoreError) {
+        self = error.isDenied ? .storeDenied : .storeFailed
+    }
 
     public var description: String {
         switch self {
@@ -62,7 +68,9 @@ public enum PairingError: Error, Equatable, Sendable, CustomStringConvertible {
         case .handshakeFailed:
             "The pairing handshake failed."
         case .storeFailed:
-            "The pairing key could not be stored."
+            "The pairing keys could not be read or stored."
+        case .storeDenied:
+            "Access to the pairing keys was denied."
         }
     }
 }
@@ -140,7 +148,7 @@ public final class FerryPairing: Sendable {
         do {
             data = try store.data(for: PairingAccount.name(peer))
         } catch {
-            throw .storeFailed
+            throw PairingError(error)
         }
         guard let data else { return nil }
         let name = FerryDeviceName.fitting(String(decoding: data, as: UTF8.self))
@@ -154,7 +162,7 @@ public final class FerryPairing: Sendable {
         do {
             try store.set(Data(fitted.utf8), for: PairingAccount.name(peer))
         } catch {
-            throw .storeFailed
+            throw PairingError(error)
         }
     }
 
@@ -179,7 +187,7 @@ public final class FerryPairing: Sendable {
         do {
             accounts = try store.accounts()
         } catch {
-            throw .storeFailed
+            throw PairingError(error)
         }
         return accounts.compactMap(PairingAccount.peerID)
     }
@@ -190,7 +198,20 @@ public final class FerryPairing: Sendable {
             try store.remove(PairingAccount.peer(peer))
             try store.remove(PairingAccount.name(peer))
         } catch {
-            throw .storeFailed
+            throw PairingError(error)
+        }
+    }
+
+    /// Deletes everything `store` holds: this install's id, and every peer's key and name.
+    ///
+    /// The next ``init(store:)`` makes a new id, so each peer sees a device it has never paired with.
+    public static func reset(_ store: any PairingKeyStore) throws(PairingError) {
+        do {
+            for account in try store.accounts() {
+                try store.remove(account)
+            }
+        } catch {
+            throw PairingError(error)
         }
     }
 
@@ -237,7 +258,7 @@ public final class FerryPairing: Sendable {
         do {
             data = try store.data(for: PairingAccount.peer(peer))
         } catch {
-            throw .storeFailed
+            throw PairingError(error)
         }
         guard let data else { return nil }
         guard data.count == FerryTLS.keyByteCount else { throw .storeFailed }
@@ -276,7 +297,7 @@ public final class FerryPairing: Sendable {
         do {
             try store.set(bytes, for: PairingAccount.peer(peer))
         } catch {
-            throw .storeFailed
+            throw PairingError(error)
         }
     }
 
@@ -285,7 +306,7 @@ public final class FerryPairing: Sendable {
         do {
             data = try store.data(for: PairingAccount.device)
         } catch {
-            throw .storeFailed
+            throw PairingError(error)
         }
         guard let data else { return nil }
         guard let uuid = UUID(uuidString: String(decoding: data, as: UTF8.self)) else {
@@ -298,7 +319,7 @@ public final class FerryPairing: Sendable {
         do {
             try store.set(Data(deviceID.rawValue.uuidString.utf8), for: PairingAccount.device)
         } catch {
-            throw .storeFailed
+            throw PairingError(error)
         }
     }
 }
