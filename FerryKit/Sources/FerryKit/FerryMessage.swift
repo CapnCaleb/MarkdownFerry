@@ -48,6 +48,13 @@ public enum FerryMessageError: String, Codable, Sendable, Hashable {
     case frameTooLarge
     /// The Mac understood the review and could not write it.
     case reviewNotSaved
+    /// ``reviewNotSaved``, because nobody has chosen a reviews folder on the Mac, or it is not there now.
+    case noReviewsFolder
+
+    /// The reason every version 3 peer knows. One that is more exact travels beside it as a detail.
+    fileprivate var baseline: FerryMessageError {
+        self == .noReviewsFolder ? .reviewNotSaved : self
+    }
 }
 
 /// One ferry message. The codec turns this into the frame payload.
@@ -99,6 +106,7 @@ extension FerryMessage: Codable {
         case contentHash
         case markdown
         case reason
+        case detail
         case deviceName
         case listing
         case review
@@ -142,7 +150,10 @@ extension FerryMessage: Codable {
             try container.encode(id, forKey: .id)
         case .error(let reason):
             try container.encode(Kind.error, forKey: .kind)
-            try container.encode(reason, forKey: .reason)
+            try container.encode(reason.baseline, forKey: .reason)
+            if reason != reason.baseline {
+                try container.encode(reason, forKey: .detail)
+            }
         }
     }
 
@@ -181,7 +192,10 @@ extension FerryMessage: Codable {
         case .reviewReceived:
             self = .reviewReceived(id: try container.decode(ReviewID.self, forKey: .id))
         case .error:
-            self = .error(try container.decode(FerryMessageError.self, forKey: .reason))
+            let reason = try container.decode(FerryMessageError.self, forKey: .reason)
+            // A detail this build does not know is ignored. The reason still stands without it.
+            let detail = (try? container.decodeIfPresent(String.self, forKey: .detail)).flatMap(FerryMessageError.init)
+            self = .error(detail?.baseline == reason ? detail ?? reason : reason)
         }
     }
 }

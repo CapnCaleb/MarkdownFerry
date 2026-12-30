@@ -85,6 +85,21 @@ func aFailedSendKeepsEverythingAndRetriesTheSameReview() async throws {
     #expect(channel.attempts[0].id == channel.attempts[1].id)
 }
 
+@Test
+@MainActor
+func aMacWithNoReviewsFolderIsNamedAndNothingIsLost() async {
+    let channel = ReviewChannel()
+    channel.failure = .noReviewsFolder
+    let model = ReviewModel(channel: channel)
+    model.clip([.prose("one")], from: document)
+    await model.send(document)?.value
+    #expect(model.delivery == .failed("Choose a reviews folder on Office Mac, then send again."))
+    #expect(texts(model) == ["one"])
+    channel.failure = nil
+    await model.send(document)?.value
+    #expect(model.delivery == .sent)
+}
+
 /// Typing leaves one trailing button, Done. Ending it brings Edit and Share back.
 @Test
 @MainActor

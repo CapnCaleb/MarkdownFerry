@@ -25,6 +25,8 @@ public enum FerryClientError: Error, Equatable, Sendable, CustomStringConvertibl
     case wrongMac
     /// The Mac received a review and could not save it.
     case reviewNotSaved
+    /// The Mac has no folder to save a review in until someone there chooses one.
+    case noReviewsFolder
 
     public var description: String {
         switch self {
@@ -52,6 +54,8 @@ public enum FerryClientError: Error, Equatable, Sendable, CustomStringConvertibl
             "The paired Mac was not the Mac that was selected."
         case .reviewNotSaved:
             "The Mac could not save the review."
+        case .noReviewsFolder:
+            "The Mac has no reviews folder."
         }
     }
 
@@ -82,6 +86,8 @@ public enum FerryClientError: Error, Equatable, Sendable, CustomStringConvertibl
             self = .frameTooLarge
         case .reviewNotSaved:
             self = .reviewNotSaved
+        case .noReviewsFolder:
+            self = .noReviewsFolder
         }
     }
 

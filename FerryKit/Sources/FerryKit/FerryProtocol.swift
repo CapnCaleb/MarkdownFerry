@@ -4,6 +4,7 @@ public enum FerryProtocol: Sendable {
     ///
     /// Version 2 added ``FerryMessage/review(_:)`` and ``FerryMessage/reviewReceived(id:)``.
     /// Version 3 added ``DocumentListing/origin``, and a changed notice carries the whole listing.
+    /// ``FerryMessageError/noReviewsFolder`` came later within version 3, as a field an older viewer ignores.
     public static let version: UInt16 = 3
 
     /// Accepts a hello version this build can speak.

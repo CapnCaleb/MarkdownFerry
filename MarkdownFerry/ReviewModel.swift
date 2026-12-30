@@ -118,6 +118,8 @@ final class ReviewModel {
             "This review is too large to send."
         case .reviewNotSaved:
             "\(macName) could not save the review."
+        case .noReviewsFolder:
+            "Choose a reviews folder on \(macName), then send again."
         default:
             "Couldn't reach \(macName). Check that MarkdownFerry is running there."
         }
