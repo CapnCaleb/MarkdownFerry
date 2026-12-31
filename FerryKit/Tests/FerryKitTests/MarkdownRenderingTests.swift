@@ -113,17 +113,6 @@ import Testing
     #expect(presentation(in: rendered, containing: "Inner")?.listDepth == 1)
 }
 
-@Test func tablesStayOnReadableRows() {
-    let rendered = RenderedMarkdown(markdown: """
-    | Name | Count |
-    | --- | --- |
-    | Ada | 1 |
-    """)
-    #expect(rendered.plainText == "Name | Count\nAda | 1")
-    #expect(presentation(in: rendered, containing: "Name")?.strong == true)
-    #expect(presentation(in: rendered, containing: "Ada")?.strong == false)
-}
-
 @Test func linksOpenOnlyForWebSchemesAndImagesStayPlaceholders() {
     let rendered = RenderedMarkdown(markdown: """
     [Docs](https://example.com/docs)
@@ -234,9 +223,12 @@ import Testing
     #expect(codeBlock(in: rendered)?.language == nil)
     #expect(presentation(in: rendered, containing: "│")?.color == quote)
     #expect(presentation(in: rendered, containing: "│")?.glow == nil)
-    #expect(presentation(in: rendered, containing: " | ")?.color == rule)
-    #expect(presentation(in: rendered, containing: " | ")?.strong == false)
-    #expect(presentation(in: rendered, containing: "A")?.strong == true)
+    let table = rendered.content.runs.compactMap { $0[RenderedTableAttribute.self] }.first
+    let header = table?.header.first?.runs.first?[MarkdownPresentationAttribute.self]
+    #expect(header?.role == .callout)
+    #expect(header?.color == heading)
+    #expect(header?.strong == true)
+    #expect(table?.rows.first?.first?.runs.first?[MarkdownPresentationAttribute.self]?.color == text)
 }
 
 @Test func gridglowHeadingsCarryAGlowAndOtherThemesDoNot() {

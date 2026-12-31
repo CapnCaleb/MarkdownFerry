@@ -64,6 +64,9 @@ import Testing
             #expect(body >= ContrastFloor.text, "\(theme.title) \(appearance) body \(body)")
             #expect(heading >= ContrastFloor.text, "\(theme.title) \(appearance) heading \(heading)")
             #expect(code >= ContrastFloor.text, "\(theme.title) \(appearance) code \(code)")
+            // A table's header row is drawn on the code background.
+            let tableHeader = contrast(document.heading, on: document.codeBackground, dark: dark)
+            #expect(tableHeader >= ContrastFloor.text, "\(theme.title) \(appearance) table header \(tableHeader)")
             let linkFloor = theme == .automatic ? ContrastFloor.systemLink : ContrastFloor.text
             #expect(link >= linkFloor, "\(theme.title) \(appearance) link \(link)")
         }

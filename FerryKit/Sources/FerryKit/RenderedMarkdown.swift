@@ -29,11 +29,10 @@ private enum MarkdownMarkers {
     static let taskDone = "☑ "
     static let quoteBar = "│ "
     static let rule = "⸻"
-    static let tableSeparator = " | "
     static let emptyHeading = "Heading"
-    /// Stands in for a code block. The text view replaces it with a scrolling attachment.
+    /// Stands in for a code block or a table. The text view replaces it with a scrolling attachment.
     /// One UTF-16 unit, so heading offsets stay aligned with the text storage.
-    static let codeBlock = "\u{FFFC}"
+    static let hostedBlock = "\u{FFFC}"
 }
 
 private struct MarkdownContext {
@@ -256,40 +255,36 @@ private struct MarkdownBuilder {
     }
 
     private mutating func renderTable(_ table: Markdown.Table, context: MarkdownContext) {
-        var started = false
-        if table.head.childCount > 0 {
-            renderTableRow(table.head, header: true, context: context, started: &started)
-        }
-        for child in children(of: table.body) {
-            guard let row = child as? Markdown.Table.Row else { continue }
-            renderTableRow(row, header: false, context: context, started: &started)
-        }
+        let rendered = RenderedTable(
+            columns: table.columnAlignments.map { alignment in
+                switch alignment {
+                case .left: .left
+                case .center: .center
+                case .right: .right
+                case nil: .natural
+                }
+            },
+            header: tableCells(table.head, header: true),
+            rows: children(of: table.body).map { tableCells($0, header: false) }
+        )
+        var piece = AttributedString(MarkdownMarkers.hostedBlock)
+        piece[RenderedTableAttribute.self] = rendered
+        appendHostedBlock(piece, presentation: context.inlineRoot().presentation, context: context)
     }
 
-    private mutating func renderTableRow(
-        _ row: Markup,
-        header: Bool,
-        context: MarkdownContext,
-        started: inout Bool
-    ) {
-        if started {
-            breakLine(loose: false, continuing: context)
-        }
-        started = true
-        var cellContext = context.inlineRoot()
-        cellContext.strong = header || cellContext.strong
-        cellContext.collapseBreaks = true
-        var cellIndex = 0
-        for child in children(of: row) {
-            guard let cell = child as? Markdown.Table.Cell, cell.colspan > 0 else { continue }
-            if cellIndex > 0 {
-                var rule = cellContext
-                rule.color = theme.tableRule
-                rule.strong = false
-                append(MarkdownMarkers.tableSeparator, context: rule)
+    /// Every cell keeps its own column. The parser merges an empty cell written `||` into the one before it,
+    /// which GitHub does not, and a merged cell would leave the rest of its row under the wrong headings.
+    private func tableCells(_ row: any Markup, header: Bool) -> [AttributedString] {
+        children(of: row).map { cell in
+            var context = MarkdownContext(theme: theme)
+            context.collapseBreaks = true
+            if header {
+                context.strong = true
+                context.color = theme.heading
             }
-            renderInlines(cell, context: cellContext)
-            cellIndex += 1
+            var builder = MarkdownBuilder(theme: theme)
+            builder.renderInlines(cell, context: context)
+            return builder.content
         }
     }
 
@@ -350,11 +345,19 @@ private struct MarkdownBuilder {
             tokens: highlight.tokens,
             isMermaid: CodeLanguage.isMermaid(fence: fence)
         )
-        let code = context.code(wrapping: false)
-        writeLineStart(context)
-        var piece = AttributedString(MarkdownMarkers.codeBlock)
-        piece[MarkdownPresentationAttribute.self] = code.presentation
+        var piece = AttributedString(MarkdownMarkers.hostedBlock)
         piece[RenderedCodeBlockAttribute.self] = block
+        appendHostedBlock(piece, presentation: context.code(wrapping: false).presentation, context: context)
+    }
+
+    private mutating func appendHostedBlock(
+        _ block: AttributedString,
+        presentation: MarkdownPresentation,
+        context: MarkdownContext
+    ) {
+        writeLineStart(context)
+        var piece = block
+        piece[MarkdownPresentationAttribute.self] = presentation
         content.append(piece)
         utf16 += 1
         atLineStart = false
