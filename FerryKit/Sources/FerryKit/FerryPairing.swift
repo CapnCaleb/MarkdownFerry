@@ -114,7 +114,7 @@ public final class FerryPairing: Sendable {
         var materials = [FerryTLS.Material(key: FerryTLS.passcodeKey(passcode), identity: FerryTLS.passcodeIdentity)]
         for peer in try trustedDeviceIDs() {
             guard let key = try sharedKey(for: peer) else { continue }
-            materials.append(FerryTLS.Material(key: key, identity: peer.identity))
+            materials.append(FerryTLS.Material(key: key, identity: peer.pskIdentity))
         }
         return try FerryTLS.parameters(materials: materials, offer: nil, serverName: nil)
     }
@@ -173,10 +173,10 @@ public final class FerryPairing: Sendable {
         guard let key = try sharedKey(for: server) else {
             throw .notPaired
         }
-        let material = FerryTLS.Material(key: key, identity: localDeviceID.identity)
+        let material = FerryTLS.Material(key: key, identity: localDeviceID.pskIdentity)
         return try FerryTLS.parameters(
             materials: [material],
-            offer: localDeviceID.identity,
+            offer: localDeviceID.pskIdentity,
             serverName: localDeviceID.rawValue.uuidString
         )
     }
