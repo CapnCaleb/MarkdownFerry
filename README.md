@@ -18,6 +18,7 @@ It is free and open source under the MIT license. It comes with no warranty and 
 - Reading themes: Automatic, Paper, Sepia, Night, and Gridglow.
 - A heading list that jumps to any heading in the document.
 - Syntax highlighting for fenced code blocks in common languages.
+- Tables that scroll sideways when they are wide, and open full screen.
 - Mermaid diagrams drawn on the device, with a full-screen view you can pinch to zoom.
 - A history of the names of documents you have opened, grouped by the computer they came from.
 - Markdown and plain-text files on the iPhone or iPad can be opened directly, and they are kept in memory the same way.
@@ -97,6 +98,10 @@ Both apps have to be updated together. A viewer and a Mac app on different proto
 
 A fenced block tagged `mermaid` is drawn as a diagram in the document's theme. Tap it to open it full screen, then pinch, drag, or double-tap to zoom. A diagram that cannot be drawn is shown as its source. Diagrams are drawn on the device by a bundled copy of mermaid.js that has no network access, and they stay in memory like the rest of the document.
 
+## Tables
+
+A table keeps its columns readable. One that is wider than the page scrolls sideways, and the button at its corner opens it full screen, where it scrolls both ways and pinches to zoom. Select text in a cell to clip it. Details are in `docs/decisions/0028-tables.md`.
+
 ## Build and run
 
 Open `MarkdownFerry.xcodeproj` in Xcode. The viewer scheme is `MarkdownFerry`. The menu bar scheme is `MarkdownFerryServer`. Both need the iOS 27 and macOS 27 SDKs. If you are not on the project's team, choose your own under Signing & Capabilities for both apps and their tests. An ad hoc Mac build makes macOS ask for its pairing keys again after each rebuild.
@@ -124,6 +129,10 @@ The first time each app looks at the local network, the system asks for permissi
 6. Filter History to one computer from the toolbar. Swipe a name to remove it, or clear the list. That removes names only.
 7. Unpair from the phone's library or from the Mac's trusted-device list. The next connection needs a new code.
 8. To quit the Mac app, click Quit MarkdownFerry at the bottom of its window or of the menu bar panel, or press Command-Q there. Devices cannot connect until it is opened again.
+
+### If the phone can't reach the Mac
+
+A paired Mac that is off, asleep, or on another network is shown as not reachable. Open MarkdownFerryServer on it, and check that both devices are on the same network. The phone connects by itself when the Mac is back, or when you tap Try Again. It asks for a code again only if the Mac no longer recognizes it, for example after Reset Pairing. Details are in `docs/decisions/0027-unreachable-is-not-unpaired.md`.
 
 ### If the Mac can't read its pairing keys
 
