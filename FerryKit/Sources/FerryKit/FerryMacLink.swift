@@ -309,54 +309,29 @@ public final class FerryMacLink {
     }
 
     private func openTrusted() async throws(FerryClientError) {
-        let parameters: NWParameters
+        let connection: NWConnection
         do {
-            parameters = try pairing.trustedParameters(for: macID)
+            connection = try await pairing.openTrusted(to: endpoint, server: macID)
         } catch {
             throw FerryClientError(error)
         }
-        let connection = NWConnection(to: endpoint, using: parameters)
-        do {
-            try await pairing.connectTrusted(on: connection)
-            try await begin(connection)
-        } catch let error as FerryClientError {
-            connection.cancel()
-            throw error
-        } catch let error as PairingError {
-            connection.cancel()
-            throw FerryClientError(error)
-        } catch {
-            connection.cancel()
-            throw .connectionFailed
-        }
+        try await begin(connection)
     }
 
     private func openPasscode(_ passcode: PairingPasscode) async throws(FerryClientError) {
-        let parameters: NWParameters
+        let connection: NWConnection
+        let answered: FerryDeviceID
         do {
-            parameters = try pairing.passcodeParameters(passcode)
+            (connection, answered) = try await pairing.openPasscode(passcode, to: endpoint)
         } catch {
             throw FerryClientError(error)
         }
-        let connection = NWConnection(to: endpoint, using: parameters)
-        do {
-            let answered = try await pairing.provePasscode(on: connection)
-            guard answered == macID else {
-                connection.cancel()
-                try? pairing.unpair(answered)
-                throw FerryClientError.wrongMac
-            }
-            try await begin(connection)
-        } catch let error as FerryClientError {
+        guard answered == macID else {
             connection.cancel()
-            throw error
-        } catch let error as PairingError {
-            connection.cancel()
-            throw FerryClientError(error)
-        } catch {
-            connection.cancel()
-            throw .connectionFailed
+            try? pairing.unpair(answered)
+            throw .wrongMac
         }
+        try await begin(connection)
     }
 
     private func begin(_ connection: NWConnection) async throws(FerryClientError) {

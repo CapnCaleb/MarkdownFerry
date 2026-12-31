@@ -129,11 +129,19 @@ public final class FerryPairing: Sendable {
 
     /// Viewer stack for a first connection. TLS uses a key derived from `passcode`.
     public func passcodeParameters(_ passcode: PairingPasscode) throws(PairingError) -> NWParameters {
+        try passcodeParameters(passcode, onChallenge: {})
+    }
+
+    private func passcodeParameters(
+        _ passcode: PairingPasscode,
+        onChallenge: @escaping @Sendable () -> Void
+    ) throws(PairingError) -> NWParameters {
         let material = FerryTLS.Material(key: FerryTLS.passcodeKey(passcode), identity: FerryTLS.passcodeIdentity)
         return try FerryTLS.parameters(
             materials: [material],
             offer: FerryTLS.passcodeIdentity,
-            serverName: FerryTLS.pairingServerName
+            serverName: FerryTLS.pairingServerName,
+            onChallenge: onChallenge
         )
     }
 
@@ -143,6 +151,33 @@ public final class FerryPairing: Sendable {
     /// ``FerryConnection``. `connection` must not be started yet.
     public func connectTrusted(on connection: NWConnection) async throws(PairingError) {
         try await PairingChannel.ready(connection)
+    }
+
+    /// Connects to a Mac this device has paired with, and returns the connection once the Mac has accepted the key.
+    ///
+    /// ``PairingError/keyRejected`` means the Mac itself said no. Anything else that goes wrong on the way
+    /// is ``PairingError/unreachable``.
+    public func openTrusted(to endpoint: NWEndpoint, server: FerryDeviceID) async throws(PairingError) -> NWConnection {
+        guard let key = try sharedKey(for: server) else { throw .notPaired }
+        return try await PairingChannel.open(endpoint) { onChallenge throws(PairingError) in
+            try self.trustedParameters(key: key, onChallenge: onChallenge)
+        }
+    }
+
+    /// Pairs with the Mac at `endpoint`. Returns the open connection and the id of the Mac that answered.
+    public func openPasscode(
+        _ passcode: PairingPasscode,
+        to endpoint: NWEndpoint
+    ) async throws(PairingError) -> (connection: NWConnection, server: FerryDeviceID) {
+        let connection = try await PairingChannel.open(endpoint) { onChallenge throws(PairingError) in
+            try self.passcodeParameters(passcode, onChallenge: onChallenge)
+        }
+        do {
+            return (connection, try await exchangeKeys(on: connection))
+        } catch {
+            connection.cancel()
+            throw error
+        }
     }
 
     /// Whether a long-term key for `peer` is stored.
@@ -181,11 +216,19 @@ public final class FerryPairing: Sendable {
         guard let key = try sharedKey(for: server) else {
             throw .notPaired
         }
+        return try trustedParameters(key: key, onChallenge: {})
+    }
+
+    private func trustedParameters(
+        key: SymmetricKey,
+        onChallenge: @escaping @Sendable () -> Void
+    ) throws(PairingError) -> NWParameters {
         let material = FerryTLS.Material(key: key, identity: localDeviceID.pskIdentity)
         return try FerryTLS.parameters(
             materials: [material],
             offer: localDeviceID.pskIdentity,
-            serverName: localDeviceID.rawValue.uuidString
+            serverName: localDeviceID.rawValue.uuidString,
+            onChallenge: onChallenge
         )
     }
 
@@ -275,6 +318,10 @@ public final class FerryPairing: Sendable {
     @discardableResult
     public func provePasscode(on connection: NWConnection) async throws(PairingError) -> FerryDeviceID {
         try await PairingChannel.ready(connection)
+        return try await exchangeKeys(on: connection)
+    }
+
+    private func exchangeKeys(on connection: NWConnection) async throws(PairingError) -> FerryDeviceID {
         try await PairingChannel.send(
             PairingTranscript.encodeHello(PairingTranscript.Hello(deviceID: localDeviceID)),
             on: connection
@@ -408,7 +455,13 @@ private enum FerryTLS {
         )
     }
 
-    static func parameters(materials: [Material], offer: Data?, serverName: String?) throws(PairingError) -> NWParameters {
+    /// `onChallenge` runs when a TLS server has answered and wants the key. It is the first sign that something is there.
+    static func parameters(
+        materials: [Material],
+        offer: Data?,
+        serverName: String?,
+        onChallenge: @escaping @Sendable () -> Void = {}
+    ) throws(PairingError) -> NWParameters {
         let tls = NWProtocolTLS.Options()
         let security = tls.securityProtocolOptions
         sec_protocol_options_set_min_tls_protocol_version(security, .TLSv12)
@@ -433,6 +486,7 @@ private enum FerryTLS {
             let offered = try dispatchData(offer)
             let queue = DispatchQueue(label: "com.caleb.markdownferry.psk")
             sec_protocol_options_set_pre_shared_key_selection_block(security, { _, _, complete in
+                onChallenge()
                 complete(offered)
             }, queue)
         }
@@ -473,6 +527,9 @@ private enum FerryTLS {
 private enum PairingTiming {
     static let readySeconds = 5
     static let messageSeconds = 5
+    /// How long a Mac that has answered gets to accept the key before it is asked at its address.
+    static let challengeSeconds = 1
+    static let resolveSeconds = 3
 }
 
 /// What a connection that is not up yet says about the other side.
@@ -507,7 +564,50 @@ enum HandshakeVerdict: Equatable {
 private enum PairingChannel {
     static let queue = DispatchQueue(label: "com.caleb.markdownferry.pairing")
 
-    static func ready(_ connection: NWConnection) async throws(PairingError) {
+    /// Connects to `endpoint`, and finds out whether a Mac that does not accept the key is refusing it.
+    ///
+    /// A connection to a Bonjour name never reports the TLS alert. It goes on preparing, exactly as it does
+    /// for a Mac that is not there. A connection to an address reports it at once. So when something answered and
+    /// the handshake did not finish, the name is resolved and the address is asked the same question.
+    static func open(
+        _ endpoint: NWEndpoint,
+        parameters: (_ onChallenge: @escaping @Sendable () -> Void) throws(PairingError) -> NWParameters
+    ) async throws(PairingError) -> NWConnection {
+        let challenge = Challenge()
+        let connection = NWConnection(to: endpoint, using: try parameters { challenge.arrive() })
+        do {
+            try await ready(connection, challenge: challenge)
+            return connection
+        } catch {
+            connection.cancel()
+            guard error == .unreachable, challenge.hasArrived, case .service = endpoint else { throw error }
+        }
+        let direct = NWConnection(to: try await address(of: endpoint), using: try parameters {})
+        do {
+            try await ready(direct)
+            return direct
+        } catch {
+            direct.cancel()
+            throw error
+        }
+    }
+
+    /// Where a Bonjour name leads now. Nothing is sent on the connection that finds out.
+    private static func address(of endpoint: NWEndpoint) async throws(PairingError) -> NWEndpoint {
+        let parameters = NWParameters.tcp
+        parameters.includePeerToPeer = true
+        let probe = NWConnection(to: endpoint, using: parameters)
+        defer { probe.cancel() }
+        try await ready(probe, seconds: PairingTiming.resolveSeconds)
+        guard let address = probe.currentPath?.remoteEndpoint else { throw .unreachable }
+        return address
+    }
+
+    static func ready(
+        _ connection: NWConnection,
+        seconds: Int = PairingTiming.readySeconds,
+        challenge: Challenge? = nil
+    ) async throws(PairingError) {
         do {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 let once = HandshakeOnce(continuation)
@@ -532,8 +632,13 @@ private enum PairingChannel {
                         break
                     }
                 }
+                challenge?.whenItArrives {
+                    queue.asyncAfter(deadline: .now() + .seconds(PairingTiming.challengeSeconds)) {
+                        once.fail(.unreachable)
+                    }
+                }
                 connection.start(queue: queue)
-                queue.asyncAfter(deadline: .now() + .seconds(PairingTiming.readySeconds)) {
+                queue.asyncAfter(deadline: .now() + .seconds(seconds)) {
                     once.fail(.unreachable)
                 }
             }
@@ -596,6 +701,32 @@ private enum PairingChannel {
         }
         defer { free(UnsafeMutableRawPointer(mutating: name)) }
         return String(cString: name)
+    }
+}
+
+/// Whether a TLS server has asked for the key on a connection. It can ask more than once.
+private final class Challenge: Sendable {
+    private struct State {
+        var hasArrived = false
+        var handler: (@Sendable () -> Void)?
+    }
+
+    private let state = Mutex(State())
+
+    var hasArrived: Bool { state.withLock(\.hasArrived) }
+
+    /// Set before the connection starts.
+    func whenItArrives(_ handler: @escaping @Sendable () -> Void) {
+        state.withLock { $0.handler = handler }
+    }
+
+    func arrive() {
+        let handler = state.withLock { state in
+            state.hasArrived = true
+            defer { state.handler = nil }
+            return state.handler
+        }
+        handler?()
     }
 }
 

@@ -343,3 +343,51 @@ func aDeviceIDWithAZeroByteIsStillRecognized(position: Int) async throws {
     try pairing.unpair(id)
     #expect(try pairing.installID(for: id) == nil)
 }
+
+/// Over Bonjour, which is how the app connects. Network.framework does not report a refused key for a name, so
+/// loopback addresses alone do not show that a refusal is told from a Mac that is not there.
+@Test(.timeLimit(.minutes(1)))
+@MainActor
+func aRefusalIsToldFromAnAbsentMacOverBonjour() async throws {
+    let name = "MarkdownFerry test \(UUID().uuidString.prefix(8))"
+    let mac = try FerryPairing(store: MemoryPairingKeyStore())
+    let passcode = try PairingPasscode(digits: "042815")
+    let documents = FerryDocumentServer(registry: VendedDocumentRegistry())
+    let advertiser = FerryAdvertiser(deviceID: mac.localDeviceID, serviceName: name)
+    advertiser.makeParameters = { try? mac.listenerParameters(passcode: passcode) }
+    advertiser.onConnection = { connection in
+        Task { @MainActor in
+            guard let admission = try? await mac.receive(connection) else { return connection.cancel() }
+            switch admission {
+            case .paired(let peer), .trusted(let peer): documents.serve(connection, peer: peer)
+            }
+        }
+    }
+    advertiser.start()
+    let viewer = try FerryPairing(store: MemoryPairingKeyStore())
+    let link = FerryMacLink(
+        macID: mac.localDeviceID,
+        endpoint: .service(name: name, type: FerryService.type, domain: "local.", interface: nil),
+        pairing: viewer,
+        deviceName: "iPhone"
+    )
+    await link.connect()
+    await link.pair(try PairingPasscode(digits: "999999"))
+    #expect(link.passcodePrompt == .wrongCode)
+    await link.pair(passcode)
+    #expect(link.state == .connected)
+
+    advertiser.restart()
+    await link.retry()
+    #expect(link.state == .connected)
+
+    try mac.unpair(viewer.localDeviceID)
+    advertiser.restart()
+    await link.retry()
+    #expect(link.passcodePrompt == .storedKeyRejected)
+
+    advertiser.stop()
+    documents.disconnectAll()
+    await link.retry()
+    #expect(link.state == .failed(.unreachable))
+}
