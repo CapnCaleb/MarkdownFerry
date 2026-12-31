@@ -2,7 +2,7 @@
 
 The iPhone and iPad app and the Mac app share a version number.
 
-## Unreleased
+## 1.0.2 (December 31, 2026)
 
 ### iPhone and iPad
 
