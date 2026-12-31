@@ -904,7 +904,7 @@ private final class ScriptedChannel: DocumentChannel {
     }
 }
 
-private final class ViewerMemoryKeyStore: PairingKeyStore, Sendable {
+final class ViewerMemoryKeyStore: PairingKeyStore, Sendable {
     private let values = Mutex<[String: Data]>([:])
 
     func data(for account: String) throws(PairingKeyStoreError) -> Data? {
