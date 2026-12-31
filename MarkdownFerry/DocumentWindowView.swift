@@ -91,7 +91,6 @@ private struct DocumentWindowContent: View {
     @Bindable var model: DocumentWindowModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingReview = false
-    @State private var confirmingClip = false
 
     var body: some View {
         Group {
@@ -126,13 +125,7 @@ private struct DocumentWindowContent: View {
                         },
                     ]
                 )
-                    .overlay(alignment: .bottom) {
-                        if confirmingClip {
-                            capsule(Label("Clipped", systemImage: "checkmark"))
-                                .padding(.bottom, ViewerLayout.padding)
-                                .transition(.opacity)
-                        }
-                    }
+                    .clipConfirmation(trigger: model.review.clipCount)
                     .safeAreaBar(edge: .top, spacing: 0) {
                         if model.removed || model.reloadFailed {
                             statusCapsule
@@ -153,13 +146,7 @@ private struct DocumentWindowContent: View {
         }
         .sensoryFeedback(.success, trigger: model.review.clipCount)
         .onChange(of: model.review.clipCount) {
-            withAnimation { confirmingClip = true }
             AccessibilityNotification.Announcement("Clipped").post()
-        }
-        // One sleep for each clip, and none otherwise.
-        .task(id: model.review.clipCount) {
-            guard confirmingClip, (try? await Task.sleep(for: Self.clipConfirmation)) != nil else { return }
-            withAnimation { confirmingClip = false }
         }
         .toolbar {
             if model.phase == .ready {
@@ -193,8 +180,6 @@ private struct DocumentWindowContent: View {
         }
     }
 
-    private static let clipConfirmation: Duration = .seconds(1.5)
-
     private var themeMenu: some View {
         Menu {
             Picker("Theme", selection: Binding(
@@ -213,17 +198,56 @@ private struct DocumentWindowContent: View {
     }
 
     private var statusCapsule: some View {
-        capsule(Text(model.removed ? "Removed from your Mac" : "Couldn't reload"))
+        StatusCapsule(content: Text(model.removed ? "Removed from your Mac" : "Couldn't reload"))
             .padding(.top, ViewerLayout.reloadInset)
             .accessibilityAddTraits(.isStaticText)
     }
+}
 
-    private func capsule(_ content: some View) -> some View {
+/// A short status over the page.
+private struct StatusCapsule<Content: View>: View {
+    var content: Content
+
+    var body: some View {
         content
             .font(.caption)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(.thinMaterial, in: Capsule())
+    }
+}
+
+extension View {
+    /// Says "Clipped" at the bottom for a moment each time `trigger` changes.
+    func clipConfirmation(trigger: Int) -> some View {
+        modifier(ClipConfirmation(trigger: trigger))
+    }
+}
+
+private struct ClipConfirmation: ViewModifier {
+    var trigger: Int
+
+    @State private var isShowing = false
+
+    private static let duration: Duration = .seconds(1.5)
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottom) {
+                if isShowing {
+                    StatusCapsule(content: Label("Clipped", systemImage: "checkmark"))
+                        .padding(.bottom, ViewerLayout.padding)
+                        .transition(.opacity)
+                }
+            }
+            .onChange(of: trigger) {
+                withAnimation { isShowing = true }
+            }
+            // One sleep for each clip, and none otherwise.
+            .task(id: trigger) {
+                guard isShowing, (try? await Task.sleep(for: Self.duration)) != nil else { return }
+                withAnimation { isShowing = false }
+            }
     }
 }
 
@@ -241,7 +265,7 @@ enum ReaderToolbarPriority {
     static let scrollToTop = ToolbarItemVisibilityPriority(lowerThan: theme)
 }
 
-private func readingColorScheme(_ chrome: ReadingChrome) -> ColorScheme? {
+func readingColorScheme(_ chrome: ReadingChrome) -> ColorScheme? {
     switch chrome {
     case .system:
         nil

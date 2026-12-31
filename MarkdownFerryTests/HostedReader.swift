@@ -17,7 +17,8 @@ struct HostedReader {
 func hostedReader(
     markdown: String,
     theme: DocumentTheme,
-    diagrams: DiagramStore? = nil
+    diagrams: DiagramStore? = nil,
+    onOpenTable: @escaping (RenderedTable) -> Void = { _ in }
 ) throws -> HostedReader {
     let rendered = RenderedMarkdown(markdown: markdown, theme: theme)
     let reader = ReadOnlyDocumentText(
@@ -31,7 +32,8 @@ func hostedReader(
         jumpGeneration: 0,
         selectionActions: [],
         diagrams: diagrams ?? DiagramStore(),
-        onOpenDiagram: { _ in }
+        onOpenDiagram: { _ in },
+        onOpenTable: onOpenTable
     )
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)

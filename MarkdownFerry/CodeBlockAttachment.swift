@@ -1,7 +1,7 @@
 import UIKit
 import FerryKit
 
-/// A block of the document drawn by a view the text view hosts: code, or a diagram.
+/// A block of the document drawn by a view the text view hosts: code, a diagram, or a table.
 ///
 /// The attachment file is a single placeholder byte. The source stays on this object, in memory.
 class HostedBlockAttachment: NSTextAttachment {
@@ -13,6 +13,7 @@ class HostedBlockAttachment: NSTextAttachment {
     let source: String
     /// The fence tag that goes with the source.
     let language: String?
+    var quote: ReviewQuote { .code(source, language: language) }
 
     private static let registerViewProvider: Void = {
         NSTextAttachment.registerViewProviderClass(HostedBlockViewProvider.self, forFileType: fileType)
@@ -64,7 +65,40 @@ class HostedBlockAttachment: NSTextAttachment {
 }
 
 /// Marks a view that handles its own touches. The document's selection gestures leave it alone.
-class HostedBlockView: UIView {}
+class HostedBlockView: UIView {
+    /// The document this block is in. Nil until it is on screen.
+    var enclosingDocument: FerryTextView? {
+        var view = superview
+        while let current = view {
+            if let document = current as? FerryTextView { return document }
+            view = current.superview
+        }
+        return nil
+    }
+}
+
+extension UITextView {
+    /// Text inside a block: read-only, selectable, and laid out in the space it is given without scrolling.
+    func configureForHostedBlock() {
+        isEditable = false
+        isSelectable = true
+        isScrollEnabled = false
+        backgroundColor = .clear
+        textContainerInset = .zero
+        textContainer.lineFragmentPadding = 0
+        adjustsFontForContentSizeCategory = false
+        dataDetectorTypes = []
+        spellCheckingType = .no
+        autocorrectionType = .no
+        autocapitalizationType = .none
+        contentInsetAdjustmentBehavior = .never
+        showsVerticalScrollIndicator = false
+        showsHorizontalScrollIndicator = false
+        alwaysBounceVertical = false
+        alwaysBounceHorizontal = false
+        bounces = false
+    }
+}
 
 /// Hosts the block's view and sizes it. TextKit asks for the bounds here because
 /// `tracksTextAttachmentViewBounds` is on. The answer is arithmetic, so it does not load the view.
@@ -288,15 +322,6 @@ final class CodeBlockContainerView: HostedBlockView, UITextViewDelegate, UITextD
         )
     }
 
-    private var enclosingDocument: FerryTextView? {
-        var view = superview
-        while let current = view {
-            if let document = current as? FerryTextView { return document }
-            view = current.superview
-        }
-        return nil
-    }
-
     func textDraggableView(
         _ textDraggableView: UIView & UITextDraggable,
         itemsForDrag dragRequest: UITextDragRequest
@@ -347,26 +372,10 @@ final class CodeBlockTextView: UITextView {
         self.longestLineWidth = longestLineWidth
         super.init(frame: .zero, textContainer: nil)
         attributedText = text
-        isEditable = false
-        isSelectable = true
-        isScrollEnabled = false
-        backgroundColor = .clear
-        textContainerInset = .zero
-        textContainer.lineFragmentPadding = 0
+        configureForHostedBlock()
         textContainer.widthTracksTextView = false
         textContainer.lineBreakMode = .byClipping
         textContainer.size = CGSize(width: max(longestLineWidth, 1), height: CGFloat.greatestFiniteMagnitude)
-        adjustsFontForContentSizeCategory = false
-        dataDetectorTypes = []
-        spellCheckingType = .no
-        autocorrectionType = .no
-        autocapitalizationType = .none
-        contentInsetAdjustmentBehavior = .never
-        showsVerticalScrollIndicator = false
-        showsHorizontalScrollIndicator = false
-        alwaysBounceVertical = false
-        alwaysBounceHorizontal = false
-        bounces = false
     }
 
     required init?(coder: NSCoder) {

@@ -7,6 +7,13 @@ enum ViewerLayout {
     static let codeBlockInset: CGFloat = 8
     /// Height a diagram keeps until it is drawn and its own shape is known.
     static let diagramPlaceholderHeight: CGFloat = 120
+    /// Room above a table for the button that opens it full screen.
+    static let tableControlHeight: CGFloat = 32
+    static let tableCellPadding = CGSize(width: 10, height: 8)
+    static let tableRuleWidth: CGFloat = 0.5
+    /// Widest a table column gets while other columns need the room, at the default text size. Longer text wraps.
+    static let tableColumnMaximum: CGFloat = 240
+    static let minimumTouchSize: CGFloat = 44
     static let rowSpacing: CGFloat = 8
     static let captionSpacing: CGFloat = 2
     static let quoteBarWidth: CGFloat = 3

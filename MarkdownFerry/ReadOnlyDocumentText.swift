@@ -17,6 +17,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
     var selectionActions: [SelectionMenuAction]
     var diagrams: DiagramStore
     var onOpenDiagram: (OpenedDiagram) -> Void
+    var onOpenTable: (RenderedTable) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -60,6 +61,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
     func updateUIView(_ textView: FerryTextView, context: Context) {
         let coordinator = context.coordinator
         textView.selectionActions = selectionActions
+        textView.onOpenTable = onOpenTable
         coordinator.onOpenDiagram = onOpenDiagram
         textView.textDragDelegate = coordinator
         textView.textDragInteraction?.isEnabled = false
@@ -92,10 +94,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             coordinator.suppress = true
             textView.attributedText = DocumentTextDrawing.attributedString(from: rendered, theme: theme)
             textView.backgroundColor = DocumentTextDrawing.uiColor(theme.background)
-            textView.linkTextAttributes = [
-                .foregroundColor: DocumentTextDrawing.uiColor(theme.link),
-                .underlineStyle: NSUnderlineStyle.single.rawValue,
-            ]
+            textView.linkTextAttributes = DocumentTextDrawing.linkAttributes(theme)
             DocumentTextDrawing.applyChrome(chrome, theme: theme, to: textView)
             coordinator.token = token
             coordinator.suppress = false
@@ -370,11 +369,7 @@ struct ReadOnlyDocumentText: UIViewRepresentable {
             primaryActionFor textItem: UITextItem,
             defaultAction: UIAction
         ) -> UIAction? {
-            guard case .link(let url) = textItem.content else { return nil }
-            guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
-                return nil
-            }
-            return defaultAction
+            DocumentTextDrawing.webLinkAction(for: textItem, defaultAction: defaultAction)
         }
 
         /// The first character below the top bar. The point is in content coordinates, like the text.
@@ -556,7 +551,14 @@ final class FerryTextView: UITextView {
     var onLayout: (() -> Void)?
     /// What the reader adds to the selection menu. A code block inside this view offers the same actions.
     var selectionActions: [SelectionMenuAction] = []
+    var onOpenTable: ((RenderedTable) -> Void)?
+    /// Tables on the page. Each keeps views only for the rows near the screen, so it hears about scrolling.
+    private let tables = NSHashTable<TableBlockView>.weakObjects()
     private var deliveringLayout = false
+
+    func followScrolling(_ table: TableBlockView) {
+        tables.add(table)
+    }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         SelectionMenu.allows(action) && super.canPerformAction(action, withSender: sender)
@@ -567,10 +569,13 @@ final class FerryTextView: UITextView {
         guard !deliveringLayout else { return }
         deliveringLayout = true
         onLayout?()
+        for table in tables.allObjects where table.window != nil {
+            table.showVisibleRows()
+        }
         deliveringLayout = false
     }
 
-    /// A drag on a code block or a diagram scrolls the document. Any other touch belongs to the block.
+    /// A drag on a code block, a diagram, or a table scrolls the document. Any other touch belongs to the block.
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer !== panGestureRecognizer, touchHitsHostedBlock(gestureRecognizer) {
             return false
@@ -590,7 +595,18 @@ final class FerryTextView: UITextView {
 }
 
 enum DocumentTextDrawing {
-    static func applyChrome(_ chrome: ReadingChrome, theme: DocumentTheme, to textView: UITextView) {
+    static func linkAttributes(_ theme: DocumentTheme) -> [NSAttributedString.Key: Any] {
+        [.foregroundColor: uiColor(theme.link), .underlineStyle: NSUnderlineStyle.single.rawValue]
+    }
+
+    /// Web links open. Anything else does nothing.
+    static func webLinkAction(for textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+        guard case .link(let url) = textItem.content,
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
+        return defaultAction
+    }
+
+    static func applyChrome(_ chrome: ReadingChrome, theme: DocumentTheme, to textView: UIView) {
         switch chrome {
         case .system:
             textView.overrideUserInterfaceStyle = .unspecified
@@ -636,7 +652,8 @@ enum DocumentTextDrawing {
         }
     }
 
-    /// What a selection says. A block inside it is its source, as a code quote between the prose around it.
+    /// What a selection says. A block inside it is its source, as a code quote between the prose around it, and a
+    /// table is a markdown table.
     static func quotes(from attributed: NSAttributedString, range: NSRange) -> [ReviewQuote] {
         guard range.location != NSNotFound, range.location >= 0, range.length > 0, NSMaxRange(range) <= attributed.length else {
             return []
@@ -644,7 +661,7 @@ enum DocumentTextDrawing {
         var quotes: [ReviewQuote] = []
         attributed.enumerateAttribute(.attachment, in: range) { value, subrange, _ in
             if let block = value as? HostedBlockAttachment {
-                quotes.append(.code(block.source, language: block.language))
+                quotes.append(block.quote)
             } else {
                 quotes.append(.prose(attributed.attributedSubstring(from: subrange).string))
             }
@@ -653,10 +670,15 @@ enum DocumentTextDrawing {
     }
 
     static func attributedString(from rendered: RenderedMarkdown, theme: DocumentTheme) -> NSAttributedString {
+        attributedString(from: rendered.content, theme: theme)
+    }
+
+    /// The document's text, or one cell's.
+    static func attributedString(from content: AttributedString, theme: DocumentTheme) -> NSAttributedString {
         let result = NSMutableAttributedString()
         var styles: [ParagraphKey: NSParagraphStyle] = [:]
-        for run in rendered.content.runs {
-            let text = String(rendered.content[run.range].characters)
+        for run in content.runs {
+            let text = String(content[run.range].characters)
             guard !text.isEmpty else { continue }
             let presentation = run[MarkdownPresentationAttribute.self]
             let key = ParagraphKey(
@@ -666,11 +688,7 @@ enum DocumentTextDrawing {
             )
             let style = styles[key] ?? paragraphStyle(key)
             styles[key] = style
-            if let block = run[RenderedCodeBlockAttribute.self] {
-                let role = presentation?.role ?? theme.codeStyle
-                let attachment = block.isMermaid
-                    ? DiagramAttachment(block: block, theme: theme, role: role)
-                    : CodeBlockAttachment(block: block, theme: theme, role: role)
+            if let attachment = hostedBlock(for: run, theme: theme) {
                 let piece = NSMutableAttributedString(attachment: attachment)
                 let blockStyle = (style.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
                 blockStyle.lineBreakMode = .byClipping
@@ -709,6 +727,17 @@ enum DocumentTextDrawing {
             result.append(NSAttributedString(string: text, attributes: attributes))
         }
         return result
+    }
+
+    private static func hostedBlock(for run: AttributedString.Runs.Run, theme: DocumentTheme) -> HostedBlockAttachment? {
+        if let table = run[RenderedTableAttribute.self] {
+            return TableAttachment(table: table, theme: theme)
+        }
+        guard let block = run[RenderedCodeBlockAttribute.self] else { return nil }
+        let role = run[MarkdownPresentationAttribute.self]?.role ?? theme.codeStyle
+        return block.isMermaid
+            ? DiagramAttachment(block: block, theme: theme, role: role)
+            : CodeBlockAttachment(block: block, theme: theme, role: role)
     }
 
     static func monospacedFont(role: DocumentTextStyle) -> UIFont {

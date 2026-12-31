@@ -14,6 +14,7 @@ struct DocumentTextView: View {
     @State private var renderCache = MarkdownRenderCache()
     @State private var diagrams = DiagramStore()
     @State private var openedDiagram: OpenedDiagram?
+    @State private var openedTable: OpenedTable?
     @State private var showingOutline = false
     @State private var queuedAnchor: HeadingAnchor?
     @State private var jumpAnchor: HeadingAnchor?
@@ -35,7 +36,8 @@ struct DocumentTextView: View {
                 jumpGeneration: jumpGeneration,
                 selectionActions: selectionActions,
                 diagrams: diagrams,
-                onOpenDiagram: { openedDiagram = $0 }
+                onOpenDiagram: { openedDiagram = $0 },
+                onOpenTable: { openedTable = OpenedTable(table: $0) }
             )
             .ignoresSafeArea(edges: .vertical)
             .scrollEdgeEffectStyle(.automatic, for: .vertical)
@@ -72,6 +74,9 @@ struct DocumentTextView: View {
         }
         .fullScreenCover(item: $openedDiagram) { diagram in
             DiagramZoomView(diagram: diagram)
+        }
+        .fullScreenCover(item: $openedTable) { table in
+            TableZoomView(opened: table, theme: theme, chrome: chrome, selectionActions: selectionActions)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
