@@ -26,6 +26,9 @@ import notify
 /// A server with keys in memory never uses this Mac's real install id, so a phone does not take it for the real one after
 /// a reset. `-MFInstallID <uuid>` gives it one, which is how two runs with different device ids look like one Mac that was reset.
 ///
+/// `-MFKeepMemoryKeys YES` puts those keys in UserDefaults as well, so a device that paired is still paired after the
+/// server is quit and opened again. They only work with the made-up device id.
+///
 /// `-MFHidePasscode YES` covers the passcode, for a screenshot.
 ///
 /// The app that hosts the unit tests uses keys in memory and does not advertise, so running them never asks for the
@@ -51,7 +54,7 @@ enum DebugServerFixture {
         let given = defaults.integer(forKey: "MFKeychainStatus")
         let status = given == 0 ? errSecUserCanceled : -OSStatus(given)
         return ServerSession(
-            keys: DebugKeyStore(deviceID: id, failures: defaults.integer(forKey: "MFKeychainFailures"), status: status),
+            keys: DebugKeyStore(deviceID: id, failures: defaults.integer(forKey: "MFKeychainFailures"), status: status, keeps: defaults.bool(forKey: "MFKeepMemoryKeys")),
             installID: defaults.string(forKey: "MFInstallID").flatMap(UUID.init(uuidString:)) ?? UUID()
         )
     }
@@ -114,8 +117,14 @@ nonisolated private final class DebugKeyStore: PairingKeyStore {
     private let failuresLeft: Mutex<Int>
     private let status: OSStatus
 
-    init(deviceID: String, failures: Int = 0, status: OSStatus = errSecSuccess) {
-        values = Mutex(["device": Data(deviceID.utf8)])
+    /// Where the keys are kept for the next launch. Nil keeps them only in memory.
+    private let keptKey: String?
+
+    init(deviceID: String, failures: Int = 0, status: OSStatus = errSecSuccess, keeps: Bool = false) {
+        let keptKey = keeps ? "DebugKeys.\(deviceID)" : nil
+        self.keptKey = keptKey
+        let kept = keptKey.flatMap { UserDefaults.standard.dictionary(forKey: $0) as? [String: Data] }
+        values = Mutex(kept ?? ["device": Data(deviceID.utf8)])
         failuresLeft = Mutex(failures)
         self.status = status
     }
@@ -127,15 +136,23 @@ nonisolated private final class DebugKeyStore: PairingKeyStore {
 
     func set(_ data: Data, for account: String) throws(PairingKeyStoreError) {
         try failIfAsked()
-        values.withLock { $0[account] = data }
+        change { $0[account] = data }
     }
 
     func remove(_ account: String) throws(PairingKeyStoreError) {
-        values.withLock { $0[account] = nil }
+        change { $0[account] = nil }
     }
 
     func accounts() throws(PairingKeyStoreError) -> [String] {
         values.withLock { Array($0.keys) }
+    }
+
+    private func change(_ body: (inout [String: Data]) -> Void) {
+        let changed = values.withLock { values in
+            body(&values)
+            return values
+        }
+        if let keptKey { UserDefaults.standard.set(changed, forKey: keptKey) }
     }
 
     private func failIfAsked() throws(PairingKeyStoreError) {
