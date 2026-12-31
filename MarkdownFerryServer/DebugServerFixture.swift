@@ -23,6 +23,9 @@ import notify
 /// `-MFKeychainFailures <count>` makes the first requests to that store fail, as if the Keychain refused them with
 /// `-MFKeychainStatus <OSStatus>`, written without its minus sign. Without it the status is a dismissed question.
 ///
+/// A server with keys in memory never uses this Mac's real install id, so a phone does not take it for the real one after
+/// a reset. `-MFInstallID <uuid>` gives it one, which is how two runs with different device ids look like one Mac that was reset.
+///
 /// `-MFHidePasscode YES` covers the passcode, for a screenshot.
 ///
 /// The app that hosts the unit tests uses keys in memory and does not advertise, so running them never asks for the
@@ -42,13 +45,14 @@ enum DebugServerFixture {
     static func makeSession() -> ServerSession {
         let defaults = UserDefaults.standard
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
-            return ServerSession(advertise: false, keys: DebugKeyStore(deviceID: UUID().uuidString))
+            return ServerSession(advertise: false, keys: DebugKeyStore(deviceID: UUID().uuidString), installID: UUID())
         }
         guard let id = defaults.string(forKey: "MFMemoryKeys") else { return ServerSession() }
         let given = defaults.integer(forKey: "MFKeychainStatus")
         let status = given == 0 ? errSecUserCanceled : -OSStatus(given)
         return ServerSession(
-            keys: DebugKeyStore(deviceID: id, failures: defaults.integer(forKey: "MFKeychainFailures"), status: status)
+            keys: DebugKeyStore(deviceID: id, failures: defaults.integer(forKey: "MFKeychainFailures"), status: status),
+            installID: defaults.string(forKey: "MFInstallID").flatMap(UUID.init(uuidString:)) ?? UUID()
         )
     }
 

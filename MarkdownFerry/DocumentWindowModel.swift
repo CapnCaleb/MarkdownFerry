@@ -225,6 +225,8 @@ final class DocumentWindowModel {
             "The document is too large."
         case .unsupportedVersion:
             "This Mac speaks a different version."
+        case .connectionClosed, .connectionFailed:
+            "MarkdownFerry Server isn't reachable. Start it on your Mac, and make sure both devices are on the same network."
         default:
             "The document could not be opened."
         }

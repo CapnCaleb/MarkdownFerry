@@ -6,16 +6,19 @@ import Observation
 ///
 /// The text of a document is not kept here. ``fetch(_:)`` reads it from the Mac and returns it.
 /// Added, changed, and removed notices update ``listings`` and any handlers. Nothing is polled.
+///
+/// A paired Mac that cannot be reached is ``Failure/unreachable``. It asks for a passcode only when the Mac
+/// answered and refused the stored key. ``noteAdvertised(_:)`` is what connects again when the Mac is back.
 @MainActor
 @Observable
 public final class FerryMacLink {
     public enum Failure: Equatable, Sendable {
-        /// The stored key was rejected.
+        /// The Mac answered the passcode with something that was not a pairing.
         case handshake
         /// The pairing store could not be read or written.
         case unavailable
-        /// The Mac did not answer, or the connection dropped.
-        case disconnected
+        /// The Mac did not answer, or the connection dropped. The pairing is untouched.
+        case unreachable
         /// The passcode unlocked a different Mac than the one that was selected.
         case wrongMac
         /// The Mac runs a build that speaks another protocol version.
@@ -43,6 +46,13 @@ public final class FerryMacLink {
     public private(set) var listings: [DocumentListing] = []
     public private(set) var passcodePrompt: PasscodePrompt?
 
+    /// The advertisement in effect. Nil while the Mac is not on the network.
+    @ObservationIgnored private var advertised: DiscoveredMac?
+    /// The Mac started advertising again while an attempt was running, so that attempt may have been too early.
+    @ObservationIgnored private var advertisedDuringAttempt = false
+    /// One silent reconnect for each connection someone or something asked for, so a Mac that keeps hanging up
+    /// is not called back forever.
+    @ObservationIgnored private var mayReconnect = false
     @ObservationIgnored private let pairing: FerryPairing
     @ObservationIgnored private let deviceName: String
     @ObservationIgnored private var client: FerryDocumentClient?
@@ -71,19 +81,31 @@ public final class FerryMacLink {
         case .idle, .failed:
             break
         }
+        mayReconnect = true
+        await attempt()
+        await catchUp()
+    }
+
+    /// Tries again when the Mac came back too late for the attempt that just failed.
+    /// Each round needs a new advertisement, so this ends.
+    private func catchUp() async {
+        while state == .failed(.unreachable), advertisedDuringAttempt {
+            await attempt()
+        }
+    }
+
+    private func attempt() async {
+        advertisedDuringAttempt = false
         state = .connecting
         defer { settle() }
         passcodePrompt = nil
-        let paired: Bool
         do {
-            paired = try pairing.isPaired(with: macID)
+            guard try pairing.isPaired(with: macID) else {
+                askForPasscode(.firstTime)
+                return
+            }
         } catch {
             state = .failed(.unavailable)
-            return
-        }
-        guard paired else {
-            state = .needsPasscode
-            passcodePrompt = .firstTime
             return
         }
         do {
@@ -92,25 +114,41 @@ public final class FerryMacLink {
         } catch {
             closeClient()
             switch error {
-            case .handshakeFailed:
-                state = .needsPasscode
-                passcodePrompt = .storedKeyRejected
+            case .keyRejected:
+                askForPasscode(.storedKeyRejected)
             case .notPaired:
-                state = .needsPasscode
-                passcodePrompt = .firstTime
-            case .storeFailed:
-                state = .failed(.unavailable)
-            case .unsupportedVersion:
-                state = .failed(.version)
+                askForPasscode(.firstTime)
             default:
-                state = .failed(.disconnected)
+                state = .failed(Self.failure(for: error))
             }
+        }
+    }
+
+    private func askForPasscode(_ prompt: PasscodePrompt) {
+        state = .needsPasscode
+        passcodePrompt = prompt
+    }
+
+    private static func failure(for error: FerryClientError) -> Failure {
+        switch error {
+        case .storeFailed: .unavailable
+        case .unsupportedVersion: .version
+        case .wrongMac: .wrongMac
+        case .handshakeFailed: .handshake
+        default: .unreachable
         }
     }
 
     /// Proves `passcode`, stores the key, and loads the list.
     public func pair(_ passcode: PairingPasscode) async {
+        await prove(passcode)
+        await catchUp()
+    }
+
+    private func prove(_ passcode: PairingPasscode) async {
         closeClient()
+        advertisedDuringAttempt = false
+        mayReconnect = true
         state = .connecting
         defer { settle() }
         passcodePrompt = nil
@@ -120,17 +158,10 @@ public final class FerryMacLink {
         } catch {
             closeClient()
             switch error {
-            case .handshakeFailed, .invalidPasscode:
-                state = .needsPasscode
-                passcodePrompt = .wrongCode
-            case .wrongMac:
-                state = .failed(.wrongMac)
-            case .storeFailed:
-                state = .failed(.unavailable)
-            case .unsupportedVersion:
-                state = .failed(.version)
+            case .keyRejected, .invalidPasscode:
+                askForPasscode(.wrongCode)
             default:
-                state = .failed(.disconnected)
+                state = .failed(Self.failure(for: error))
             }
         }
     }
@@ -143,6 +174,49 @@ public final class FerryMacLink {
         await connect()
     }
 
+    /// The app is in front again. A connection that did not survive the background is opened again.
+    ///
+    /// Someone may have gone to look at the code, so a passcode that is being typed is left alone.
+    public func resume() async {
+        switch state {
+        case .connected:
+            await refresh()
+            if case .failed = state { await retry() }
+        case .failed:
+            await retry()
+        case .idle, .connecting, .needsPasscode:
+            break
+        }
+    }
+
+    /// Takes what the browser says about this Mac: how it is advertised now, or nil when it is gone.
+    ///
+    /// A Mac that is back is tried again. This is the only automatic retry, so nothing runs while it is away.
+    public func noteAdvertised(_ mac: DiscoveredMac?) {
+        guard mac != advertised else { return }
+        advertised = mac
+        guard let mac else {
+            // The stored key is all there is to go on until the Mac is back and refuses it again.
+            if state == .needsPasscode, hasStoredKey {
+                passcodePrompt = nil
+                state = .failed(.unreachable)
+            }
+            return
+        }
+        endpoint = mac.endpoint
+        switch state {
+        case .idle:
+            break
+        case .connecting:
+            advertisedDuringAttempt = true
+        case .connected, .failed:
+            Task { [weak self] in await self?.resume() }
+        case .needsPasscode:
+            guard hasStoredKey else { break }
+            Task { [weak self] in await self?.retry() }
+        }
+    }
+
     /// Loads the list again while connected. A failure marks the link disconnected and keeps the rows.
     public func refresh() async {
         guard state == .connected, let client else { return }
@@ -153,11 +227,14 @@ public final class FerryMacLink {
             }
         } catch {
             guard state == .connected else { return }
-            state = .failed(.disconnected)
+            state = .failed(.unreachable)
         }
     }
 
+    /// Reads one document. Someone asked for it, so a paired Mac that could not be reached is tried again first.
     public func fetch(_ id: DocumentID) async throws(FerryClientError) -> DocumentBody {
+        await settled()
+        if case .failed = state, hasStoredKey { await retry() }
         guard let client, state == .connected else { throw .connectionClosed }
         return try await client.fetch(id)
     }
@@ -210,15 +287,13 @@ public final class FerryMacLink {
         listings = []
         do {
             try pairing.unpair(macID)
-            state = .needsPasscode
-            passcodePrompt = .firstTime
+            passcodePrompt = nil
+            // A Mac that is away has no code to show. It asks once it is back.
+            if advertised == nil, state == .failed(.unreachable) { return }
+            askForPasscode(.firstTime)
         } catch {
             state = .failed(.unavailable)
         }
-    }
-
-    public func update(endpoint: NWEndpoint) {
-        self.endpoint = endpoint
     }
 
     /// Adds a notice handler. The token removes it.
@@ -309,7 +384,16 @@ public final class FerryMacLink {
 
     private func noteClosed() {
         guard client != nil, state == .connected else { return }
-        state = .failed(.disconnected)
+        state = .failed(.unreachable)
+        // The Mac may only have dropped this one connection. When it also withdrew, wait until it is back.
+        guard advertised != nil, mayReconnect else { return }
+        mayReconnect = false
+        Task { [weak self] in
+            guard let self, state == .failed(.unreachable) else { return }
+            closeClient()
+            await attempt()
+            await catchUp()
+        }
     }
 
     private func broadcast(_ notice: FerryDocumentNotice) {

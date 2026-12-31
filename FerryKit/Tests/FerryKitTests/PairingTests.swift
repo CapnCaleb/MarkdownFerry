@@ -36,7 +36,7 @@ func rightPasscodePairsAndWrongPasscodeFails() async throws {
     #expect(Set(try server.trustedDeviceIDs()) == [client.localDeviceID])
     #expect(Set(try client.trustedDeviceIDs()) == [server.localDeviceID])
 
-    try await expectHandshakeFailure(
+    try await expectRejection(
         server: server,
         portPasscode: passcode,
         connect: { port in
@@ -87,7 +87,7 @@ func unpairForcesRePair() async throws {
     #expect(try server.sharedKey(for: client.localDeviceID) == nil)
     #expect(try client.trustedParameters(for: server.localDeviceID).includePeerToPeer)
 
-    try await expectHandshakeFailure(
+    try await expectRejection(
         server: server,
         portPasscode: passcode,
         connect: { port in
@@ -97,7 +97,7 @@ func unpairForcesRePair() async throws {
                 using: loopback(try client.trustedParameters(for: server.localDeviceID))
             )
             do {
-                try await PairingChannelWait.ready(connection)
+                try await client.connectTrusted(on: connection)
                 connection.cancel()
             } catch {
                 connection.cancel()
@@ -192,7 +192,7 @@ private func deliverHello(
     return try await inbox.next(within: TestTiming.message)
 }
 
-private func expectHandshakeFailure(
+private func expectRejection(
     server: FerryPairing,
     portPasscode: PairingPasscode,
     connect: (NWEndpoint.Port) async throws -> Void
@@ -204,10 +204,10 @@ private func expectHandshakeFailure(
         defer { connection.cancel() }
         _ = try await server.receive(connection)
     }
-    await #expect(throws: PairingError.handshakeFailed) {
+    await #expect(throws: PairingError.keyRejected) {
         try await connect(port.port)
     }
-    await #expect(throws: PairingError.handshakeFailed) {
+    await #expect(throws: PairingError.keyRejected) {
         try await serverSide.value
     }
 }
@@ -216,33 +216,6 @@ private func loopback(_ parameters: NWParameters) -> NWParameters {
     parameters.allowLocalEndpointReuse = true
     parameters.requiredInterfaceType = .loopback
     return parameters
-}
-
-/// Waits until a connection the caller started... no: starts the connection and waits until ready or failed.
-/// Used when the pairing transcript must not run, so a TLS failure is the result.
-private enum PairingChannelWait {
-    static func ready(_ connection: NWConnection) async throws {
-        let gate = Gate<Void>()
-        let queue = DispatchQueue(label: "ferry.test.tls")
-        connection.stateUpdateHandler = { state in
-            switch state {
-            case .ready:
-                gate.succeed(())
-            case .failed, .cancelled:
-                gate.fail(PairingError.handshakeFailed)
-            case .waiting(let error):
-                if case .tls = error {
-                    gate.fail(PairingError.handshakeFailed)
-                }
-            case .setup, .preparing:
-                break
-            @unknown default:
-                break
-            }
-        }
-        connection.start(queue: queue)
-        try await gate.wait(within: TestTiming.ready)
-    }
 }
 
 private final class PairingPort: Sendable {

@@ -22,6 +22,9 @@ public final class FerryAdvertiser {
     /// Device id published in the TXT record.
     public let deviceID: FerryDeviceID
 
+    /// Published beside the device id. It stays the same after Reset Pairing.
+    public let installID: UUID?
+
     /// Bonjour instance name.
     public let serviceName: String
 
@@ -38,8 +41,9 @@ public final class FerryAdvertiser {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private let queue = DispatchQueue(label: "com.caleb.markdownferry.advertise")
 
-    public init(deviceID: FerryDeviceID, serviceName: String) {
+    public init(deviceID: FerryDeviceID, serviceName: String, installID: UUID? = nil) {
         self.deviceID = deviceID
+        self.installID = installID
         self.serviceName = serviceName
         makeParameters = { FerryTransport.parameters() }
         onConnection = { _ in }
@@ -72,7 +76,7 @@ public final class FerryAdvertiser {
             name: serviceName,
             type: FerryService.type,
             domain: nil,
-            txtRecord: FerryService.record(deviceID: deviceID)
+            txtRecord: FerryService.record(deviceID: deviceID, installID: installID, run: UUID().uuidString)
         )
         listener.stateUpdateHandler = { [weak self] newState in
             Task { @MainActor [weak self] in

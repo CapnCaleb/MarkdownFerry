@@ -196,7 +196,7 @@ func aPairedLinkReconnectsToSendAndAnUnpairedOneCannot() async throws {
     // The listener copies its keys when it starts, so a new one is needed for the stored key.
     let second = try await PairingListener.listen(pairing: macPairing, passcode: .generate(), server: server)
     defer { second.cancel() }
-    link.update(endpoint: second.endpoint)
+    link.noteAdvertised(DiscoveredMac(deviceID: macPairing.localDeviceID, name: "Mac", endpoint: second.endpoint))
     server.disconnectAll()
     try await link.send(sample)
     #expect(kept.reviews == [sample])

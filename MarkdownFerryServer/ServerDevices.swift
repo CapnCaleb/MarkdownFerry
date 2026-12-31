@@ -108,7 +108,7 @@ final class ServerDevices {
         switch error {
         case .storeDenied, .storeFailed:
             fail(error)
-        case .invalidPasscode, .notPaired, .handshakeFailed:
+        case .invalidPasscode, .notPaired, .handshakeFailed, .keyRejected, .unreachable:
             break
         }
     }

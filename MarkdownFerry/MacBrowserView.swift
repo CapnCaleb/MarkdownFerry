@@ -9,14 +9,15 @@ struct MacBrowserView: View {
     @State private var selection: FerryDeviceID?
 
     var body: some View {
+        let macs = session.knownMacs
         NavigationSplitView {
             Group {
-                if session.macs.isEmpty {
+                if macs.isEmpty {
                     emptyMacs
                 } else {
                     List(selection: $selection) {
-                        ForEach(session.macs) { mac in
-                            MacRow(mac: mac, paired: session.isPaired(mac.id))
+                        ForEach(macs) { mac in
+                            MacRow(mac: mac)
                                 .tag(mac.id)
                         }
                     }
@@ -25,16 +26,26 @@ struct MacBrowserView: View {
             .navigationTitle("Macs")
             .onAppear { session.refreshPaired() }
         } detail: {
-            detail
+            detail(macs)
+        }
+        // A Mac that was reset has a new id. Whoever was looking at it keeps looking at it.
+        .onChange(of: macs) { _, macs in
+            if let selection, let same = macs.first(where: { $0.replaces == selection }) {
+                self.selection = same.id
+            }
         }
     }
 
     @ViewBuilder
-    private var detail: some View {
-        if let selection, let mac = session.macs.first(where: { $0.id == selection }) {
+    private func detail(_ macs: [KnownMac]) -> some View {
+        if let selection, let mac = macs.first(where: { $0.id == selection }) {
             MacLibraryLoader(mac: mac, session: session, opener: opener)
+                .id(mac.id)
         } else if let selection, let model = session.existingLibrary(selection) {
-            MacLibraryView(model: model, session: session, opener: opener)
+            // Not paired and not on the network, so it has no row. It stays up until something else is chosen.
+            MacLibraryView(model: model, session: session, opener: opener) {
+                session.refreshPaired()
+            }
         } else if !session.pairingAvailable {
             ContentUnavailableView(
                 "Pairing Is Unavailable",
@@ -72,7 +83,7 @@ struct MacBrowserView: View {
 }
 
 private struct MacLibraryLoader: View {
-    var mac: DiscoveredMac
+    var mac: KnownMac
     var session: ViewerSession
     var opener: DocumentOpener
     @State private var model: MacLibraryModel?
@@ -80,7 +91,9 @@ private struct MacLibraryLoader: View {
     var body: some View {
         Group {
             if let model {
-                MacLibraryView(model: model, session: session, opener: opener)
+                MacLibraryView(model: model, session: session, opener: opener) {
+                    session.finishedPairing(mac)
+                }
             } else if session.pairingAvailable {
                 ProgressView("Connecting")
             } else {
@@ -94,15 +107,11 @@ private struct MacLibraryLoader: View {
         .task(id: mac.id) {
             model = session.library(for: mac)
         }
-        .onChange(of: mac.endpoint) { _, endpoint in
-            model?.use(endpoint: endpoint)
-        }
     }
 }
 
 private struct MacRow: View {
-    var mac: DiscoveredMac
-    var paired: Bool
+    var mac: KnownMac
 
     var body: some View {
         HStack(spacing: ViewerLayout.rowSpacing) {
@@ -111,8 +120,8 @@ private struct MacRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: ViewerLayout.captionSpacing) {
                 Text(mac.name)
-                if paired {
-                    Text("Paired")
+                if mac.isPaired {
+                    Text(mac.discovered == nil ? "Paired, not reachable" : "Paired")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

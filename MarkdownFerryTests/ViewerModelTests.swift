@@ -927,3 +927,49 @@ private final class ViewerMemoryKeyStore: PairingKeyStore, Sendable {
         values.withLock { Array($0.keys) }
     }
 }
+
+@Test
+@MainActor
+func onlyASixDigitCodeCanPairAndAResetMacSaysSo() async throws {
+    let model = MacLibraryModel(
+        mac: sampleMac,
+        pairing: try FerryPairing(store: ViewerMemoryKeyStore()),
+        deviceName: "iPhone",
+        wasReset: true
+    )
+    await model.connect()
+    #expect(model.phase == .needsPasscode)
+    #expect(model.noLongerRecognized)
+    model.passcodeDigits = "12345"
+    #expect(!model.passcodeIsComplete)
+    await model.submitPasscode()
+    #expect(model.phase == .needsPasscode)
+    model.passcodeDigits = "123456"
+    #expect(model.passcodeIsComplete)
+}
+
+@Test
+@MainActor
+func aPairedMacThatIsAwayStaysListedAndSaysItIsUnreachable() async throws {
+    let store = ViewerMemoryKeyStore()
+    let id = FerryDeviceID()
+    try store.set(Data(repeating: 7, count: 32), for: "peer.\(id.rawValue.uuidString)")
+    let pairing = try FerryPairing(store: store)
+    try pairing.rememberDeviceName("Office Mac", for: id)
+    let session = ViewerSession(browsing: false, pairing: pairing)
+    let row = try #require(session.knownMacs.first)
+    #expect(row.name == "Office Mac")
+    #expect(row.isPaired)
+    #expect(row.discovered == nil)
+
+    let library = try #require(session.library(for: row))
+    await library.connect()
+    #expect(library.phase == .failed(.unreachable))
+    #expect(library.passcodePrompt == nil)
+
+    // Unpairing a Mac that is away has no code to ask for.
+    library.unpair()
+    session.refreshPaired()
+    #expect(library.phase == .failed(.unreachable))
+    #expect(session.knownMacs.isEmpty)
+}

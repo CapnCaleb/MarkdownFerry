@@ -20,6 +20,8 @@ final class ViewerSession {
     /// "On This iPhone" or "On This iPad". Local files are recorded under this name.
     let localComputerName: String
     private(set) var paired: Set<FerryDeviceID> = []
+    /// Names and install ids of the paired Macs, so one that is off can still be listed.
+    private var remembered: [FerryDeviceID: RememberedMac] = [:]
 
     @ObservationIgnored private let pairing: FerryPairing?
     /// Nil uses the device defaults at the moment a document is opened.
@@ -42,6 +44,11 @@ final class ViewerSession {
     static var inboxDirectory: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appending(path: "Inbox", directoryHint: .isDirectory)
+    }
+
+    /// Every row of the Mac list: the Macs on the network, and the paired ones that are away.
+    var knownMacs: [KnownMac] {
+        KnownMac.list(discovered: macs, paired: paired, remembered: remembered)
     }
 
     /// Macs on the network. A Debug build can add one named in its launch arguments, which comes first so it is
@@ -80,10 +87,11 @@ final class ViewerSession {
             store: OpenHistoryStore(fileURL: OpenHistoryStore.applicationSupportURL)
         )
         deviceName = ViewerDeviceName.current
+        refreshPaired()
+        browser.onChange = { [weak self] in self?.noteAdvertised() }
         if browsing {
             browser.start()
         }
-        refreshPaired()
     }
 
     func isPaired(_ id: FerryDeviceID) -> Bool {
@@ -93,25 +101,71 @@ final class ViewerSession {
     func refreshPaired() {
         guard let pairing else {
             paired = []
+            remembered = [:]
             return
         }
         paired = Set((try? pairing.trustedDeviceIDs()) ?? [])
+        remembered = [:]
+        for id in paired {
+            guard let name = try? pairing.deviceName(for: id) else { continue }
+            remembered[id] = RememberedMac(name: name, installID: try? pairing.installID(for: id))
+        }
+        rememberMacs()
     }
 
-    /// The library for `mac`, created on the first request. The endpoint is kept current.
-    func library(for mac: DiscoveredMac) -> MacLibraryModel? {
-        guard let pairing else { return nil }
-        if let existing = libraries[mac.id] {
-            existing.use(endpoint: mac.endpoint)
-            return existing
+    /// The Macs on the network changed. Each library that is open hears about its own, and nothing polls.
+    private func noteAdvertised() {
+        rememberMacs()
+        let present = Dictionary(macs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for (id, library) in libraries {
+            library.noteAdvertised(present[id])
         }
-        let model = MacLibraryModel(mac: mac, pairing: pairing, deviceName: deviceName)
-        libraries[mac.id] = model
-        return model
+    }
+
+    /// Keeps the name and install id of each paired Mac that is on the network, when they are new.
+    private func rememberMacs() {
+        guard let pairing else { return }
+        for mac in macs where paired.contains(mac.id) {
+            let known = remembered[mac.id]
+            let now = RememberedMac(name: FerryDeviceName.fitting(mac.name), installID: mac.installID ?? known?.installID)
+            guard now != known else { continue }
+            try? pairing.rememberDeviceName(now.name, for: mac.id)
+            if let installID = now.installID {
+                try? pairing.rememberInstallID(installID, for: mac.id)
+            }
+            remembered[mac.id] = now
+        }
+    }
+
+    /// `mac` was just paired. The identity it had before a reset is no longer listed.
+    func finishedPairing(_ mac: KnownMac) {
+        if let old = mac.replaces, let pairing, (try? pairing.isPaired(with: mac.id)) == true {
+            try? pairing.forgetDescription(of: old)
+        }
+        refreshPaired()
+    }
+
+    /// The library for `mac`, created on the first request.
+    func library(for mac: DiscoveredMac) -> MacLibraryModel? {
+        library(for: mac, wasReset: false)
+    }
+
+    /// The library for a row of the Mac list. A Mac that is away is asked for by name.
+    func library(for mac: KnownMac) -> MacLibraryModel? {
+        library(for: mac.target, wasReset: mac.replaces != nil)
     }
 
     func existingLibrary(_ id: FerryDeviceID) -> MacLibraryModel? {
         libraries[id]
+    }
+
+    private func library(for mac: DiscoveredMac, wasReset: Bool) -> MacLibraryModel? {
+        guard let pairing else { return nil }
+        if let existing = libraries[mac.id] { return existing }
+        let model = MacLibraryModel(mac: mac, pairing: pairing, deviceName: deviceName, wasReset: wasReset)
+        model.noteAdvertised(macs.first { $0.id == mac.id })
+        libraries[mac.id] = model
+        return model
     }
 
     /// The theme a document opened now should copy. A nil override reads the device defaults then.

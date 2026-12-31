@@ -1,5 +1,4 @@
 import FerryKit
-import Network
 import Observation
 
 /// One Mac's connection, passcode, and document list.
@@ -11,10 +10,13 @@ final class MacLibraryModel: DocumentChannel {
     let macID: FerryDeviceID
     let macName: String
     var passcodeDigits = ""
+    /// This Mac's pairing was reset since this device paired with it, so its key is for an identity that is gone.
+    private(set) var wasReset: Bool
 
     @ObservationIgnored private let link: FerryMacLink
 
-    init(mac: DiscoveredMac, pairing: FerryPairing, deviceName: String) {
+    init(mac: DiscoveredMac, pairing: FerryPairing, deviceName: String, wasReset: Bool = false) {
+        self.wasReset = wasReset
         macID = mac.deviceID
         macName = mac.name
         link = FerryMacLink(
@@ -31,9 +33,15 @@ final class MacLibraryModel: DocumentChannel {
     var sections: [DocumentSection] { DocumentSection.sections(for: link.listings) }
     var passcodePrompt: FerryMacLink.PasscodePrompt? { link.passcodePrompt }
     var hasStoredKey: Bool { link.hasStoredKey }
+    /// The Mac knew this device before and does not now.
+    var noLongerRecognized: Bool {
+        passcodePrompt == .storedKeyRejected || (wasReset && passcodePrompt == .firstTime)
+    }
+    var passcodeIsComplete: Bool { passcodeDigits.count == PairingPasscode.digitCount }
 
-    func use(endpoint: NWEndpoint) {
-        link.update(endpoint: endpoint)
+    /// How the Mac is advertised now, or nil when it left the network. Coming back connects again.
+    func noteAdvertised(_ mac: DiscoveredMac?) {
+        link.noteAdvertised(mac)
     }
 
     func connect() async {
@@ -45,7 +53,13 @@ final class MacLibraryModel: DocumentChannel {
         await link.pair(passcode)
         if link.state == .connected {
             passcodeDigits = ""
+            wasReset = false
         }
+    }
+
+    /// The scene is in front again.
+    func resume() async {
+        await link.resume()
     }
 
     func refresh() async {

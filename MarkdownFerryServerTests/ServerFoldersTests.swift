@@ -91,6 +91,7 @@ func aDropSendsFilesAndFoldersWhereTheyBelong() async throws {
     let session = ServerSession(
         advertise: false,
         keys: ServerMemoryKeyStore(),
+        installID: UUID(),
         savedFolders: saved.store,
         savedReviewsFolder: saved.reviewsFolder
     )

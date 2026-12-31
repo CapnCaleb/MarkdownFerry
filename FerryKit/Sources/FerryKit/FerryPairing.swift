@@ -48,8 +48,12 @@ public enum PairingError: Error, Equatable, Sendable, CustomStringConvertible {
     case invalidPasscode
     /// This device has no stored key for that peer.
     case notPaired
-    /// TLS or the pairing transcript did not finish.
+    /// The other side answered, and what it said was not a pairing transcript.
     case handshakeFailed
+    /// The other side answered and refused the key or the passcode. Nothing else is reported this way.
+    case keyRejected
+    /// Nothing answered, or the connection dropped before the handshake was over. This says nothing about the key.
+    case unreachable
     /// The key store could not read or write.
     case storeFailed
     /// Someone was asked to let this app use its keys, and said no or dismissed the question.
@@ -67,6 +71,10 @@ public enum PairingError: Error, Equatable, Sendable, CustomStringConvertible {
             "This device is not paired."
         case .handshakeFailed:
             "The pairing handshake failed."
+        case .keyRejected:
+            "The other device does not accept this key."
+        case .unreachable:
+            "The other device did not answer."
         case .storeFailed:
             "The pairing keys could not be read or stored."
         case .storeDenied:
@@ -192,14 +200,42 @@ public final class FerryPairing: Sendable {
         return accounts.compactMap(PairingAccount.peerID)
     }
 
-    /// Deletes the long-term key and the stored name for `peer`. The peer then has to pass a new passcode.
-    public func unpair(_ peer: FerryDeviceID) throws(PairingError) {
+    /// The install id `peer` advertised, if one was stored. See ``FerryService/installIDKey``.
+    public func installID(for peer: FerryDeviceID) throws(PairingError) -> UUID? {
         do {
-            try store.remove(PairingAccount.peer(peer))
-            try store.remove(PairingAccount.name(peer))
+            return try store.data(for: PairingAccount.install(peer))
+                .flatMap { UUID(uuidString: String(decoding: $0, as: UTF8.self)) }
         } catch {
             throw PairingError(error)
         }
+    }
+
+    public func rememberInstallID(_ id: UUID, for peer: FerryDeviceID) throws(PairingError) {
+        do {
+            try store.set(Data(id.uuidString.utf8), for: PairingAccount.install(peer))
+        } catch {
+            throw PairingError(error)
+        }
+    }
+
+    /// Forgets how to list `peer` while it is away. Its key stays, so it still connects if it is ever seen again.
+    public func forgetDescription(of peer: FerryDeviceID) throws(PairingError) {
+        do {
+            try store.remove(PairingAccount.name(peer))
+            try store.remove(PairingAccount.install(peer))
+        } catch {
+            throw PairingError(error)
+        }
+    }
+
+    /// Deletes the long-term key and what was stored about `peer`. The peer then has to pass a new passcode.
+    public func unpair(_ peer: FerryDeviceID) throws(PairingError) {
+        do {
+            try store.remove(PairingAccount.peer(peer))
+        } catch {
+            throw PairingError(error)
+        }
+        try forgetDescription(of: peer)
     }
 
     /// Deletes everything `store` holds: this install's id, and every peer's key and name.
@@ -328,6 +364,7 @@ private enum PairingAccount {
     static let device = "device"
     static let peerPrefix = "peer."
     static let namePrefix = "name."
+    static let installPrefix = "install."
 
     static func peer(_ id: FerryDeviceID) -> String {
         peerPrefix + id.rawValue.uuidString
@@ -335,6 +372,10 @@ private enum PairingAccount {
 
     static func name(_ id: FerryDeviceID) -> String {
         namePrefix + id.rawValue.uuidString
+    }
+
+    static func install(_ id: FerryDeviceID) -> String {
+        installPrefix + id.rawValue.uuidString
     }
 
     static func peerID(_ account: String) -> FerryDeviceID? {
@@ -434,6 +475,35 @@ private enum PairingTiming {
     static let messageSeconds = 5
 }
 
+/// What a connection that is not up yet says about the other side.
+enum HandshakeVerdict: Equatable {
+    case keyRejected
+    case unreachable
+    /// Another route may still answer.
+    case undecided
+
+    /// The TLS alerts a listener sends when it does not know the key's identity, or knows it with another key.
+    ///
+    /// They are the only proof that the key was refused. A Mac that is off, asleep, on another network, or
+    /// restarting its listener gives a POSIX or DNS error, or nothing at all.
+    private static let rejections: Set<OSStatus> = [
+        errSSLUnknownPSKIdentity,
+        errSSLPeerBadRecordMac, errSSLPeerDecryptError, errSSLPeerDecryptionFail,
+        errSSLBadRecordMac, errSSLDecryptionFail,
+    ]
+
+    init(waitingOn error: NWError) {
+        switch error {
+        case .tls(let status):
+            self = Self.rejections.contains(status) ? .keyRejected : .unreachable
+        case .posix(.ECONNREFUSED), .posix(.ECONNRESET):
+            self = .unreachable
+        default:
+            self = .undecided
+        }
+    }
+}
+
 private enum PairingChannel {
     static let queue = DispatchQueue(label: "com.caleb.markdownferry.pairing")
 
@@ -445,12 +515,16 @@ private enum PairingChannel {
                     switch state {
                     case .ready:
                         once.succeed()
-                    case .failed, .cancelled:
-                        once.fail(.handshakeFailed)
+                    case .failed(let error):
+                        once.fail(HandshakeVerdict(waitingOn: error) == .keyRejected ? .keyRejected : .unreachable)
+                    case .cancelled:
+                        once.fail(.unreachable)
                     case .waiting(let error):
                         // A bad pre-shared key surfaces as waiting with a TLS error, not as failed.
-                        if case .tls = error {
-                            once.fail(.handshakeFailed)
+                        switch HandshakeVerdict(waitingOn: error) {
+                        case .keyRejected: once.fail(.keyRejected)
+                        case .unreachable: once.fail(.unreachable)
+                        case .undecided: break
                         }
                     case .setup, .preparing:
                         break
@@ -460,13 +534,13 @@ private enum PairingChannel {
                 }
                 connection.start(queue: queue)
                 queue.asyncAfter(deadline: .now() + .seconds(PairingTiming.readySeconds)) {
-                    once.fail(.handshakeFailed)
+                    once.fail(.unreachable)
                 }
             }
         } catch let error as PairingError {
             throw error
         } catch {
-            throw .handshakeFailed
+            throw .unreachable
         }
     }
 
@@ -483,15 +557,13 @@ private enum PairingChannel {
                         if error == nil {
                             continuation.resume()
                         } else {
-                            continuation.resume(throwing: PairingError.handshakeFailed)
+                            continuation.resume(throwing: PairingError.unreachable)
                         }
                     }
                 )
             }
-        } catch let error as PairingError {
-            throw error
         } catch {
-            throw .handshakeFailed
+            throw .unreachable
         }
     }
 
@@ -500,24 +572,18 @@ private enum PairingChannel {
             return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, any Error>) in
                 let once = PayloadOnce(continuation)
                 connection.receiveMessage { content, _, _, error in
-                    if error != nil {
-                        once.fail(.handshakeFailed)
-                        return
-                    }
-                    guard let content else {
-                        once.fail(.handshakeFailed)
+                    guard error == nil, let content else {
+                        once.fail(.unreachable)
                         return
                     }
                     once.succeed(content)
                 }
                 queue.asyncAfter(deadline: .now() + .seconds(PairingTiming.messageSeconds)) {
-                    once.fail(.handshakeFailed)
+                    once.fail(.unreachable)
                 }
             }
-        } catch let error as PairingError {
-            throw error
         } catch {
-            throw .handshakeFailed
+            throw .unreachable
         }
     }
 

@@ -212,7 +212,7 @@ func theSessionReportsRefusedKeysAndRecovers() async throws {
     let keys = ServerMemoryKeyStore()
     keys.refuse(errSecUserCanceled)
     let session = ServerSession(
-        advertise: false, keys: keys, savedFolders: saved.store, savedReviewsFolder: saved.reviewsFolder
+        advertise: false, keys: keys, installID: UUID(), savedFolders: saved.store, savedReviewsFolder: saved.reviewsFolder
     )
     try await eventually { session.devices.access == .denied }
     keys.allow()
@@ -228,7 +228,7 @@ func shuttingDownLetsGoOfFilesAndRemembersFolders() async throws {
     try project.write("one", to: ".ferry/one.md")
     try project.write("two", to: "two.md")
     let session = ServerSession(
-        advertise: false, keys: ServerMemoryKeyStore(), savedFolders: saved.store, savedReviewsFolder: saved.reviewsFolder
+        advertise: false, keys: ServerMemoryKeyStore(), installID: UUID(), savedFolders: saved.store, savedReviewsFolder: saved.reviewsFolder
     )
     session.folders.watch([project.ferry])
     session.documents.add([project.folder.appending(path: "two.md")])

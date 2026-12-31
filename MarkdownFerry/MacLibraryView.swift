@@ -6,6 +6,7 @@ struct MacLibraryView: View {
     var model: MacLibraryModel
     var session: ViewerSession
     var opener: DocumentOpener
+    var onPaired: () -> Void
 
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
@@ -16,24 +17,24 @@ struct MacLibraryView: View {
         Group {
             switch model.phase {
             case .idle, .connecting:
-                ProgressView("Connecting")
-            case .needsPasscode:
-                PasscodeEntryView(model: model) {
-                    session.refreshPaired()
-                }
-            case .connected:
-                documentList
-            case .failed(let failure):
+                // Coming back from the background reconnects. The rows stay up for the moment that takes.
                 if model.documents.isEmpty {
-                    failureView(failure)
+                    ProgressView("Connecting")
                 } else {
                     documentList
                 }
+            case .needsPasscode:
+                PasscodeEntryView(model: model, onPaired: onPaired)
+            case .connected:
+                documentList
+            case .failed(let failure):
+                failureView(failure)
             }
         }
         .navigationTitle(model.macName)
         .toolbar {
-            if model.hasStoredKey {
+            // Pair is the only trailing button while a code is typed.
+            if model.phase != .needsPasscode, model.hasStoredKey {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         confirmingUnpair = true
@@ -62,7 +63,7 @@ struct MacLibraryView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
-            Task { await model.refresh() }
+            Task { await model.resume() }
         }
     }
 
@@ -87,15 +88,6 @@ struct MacLibraryView: View {
                 .refreshable {
                     await model.refresh()
                 }
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if case .failed = model.phase, !model.documents.isEmpty {
-                Button("Try Again") {
-                    Task { await model.retry() }
-                }
-                .buttonStyle(.bordered)
-                .padding(.bottom, ViewerLayout.padding)
             }
         }
     }
@@ -125,7 +117,10 @@ struct MacLibraryView: View {
 
     private func failureView(_ failure: FerryMacLink.Failure) -> some View {
         ContentUnavailableView {
-            Label("Couldn't Connect", systemImage: "wifi.exclamationmark")
+            Label(
+                failure == .unreachable ? "MarkdownFerry Server Isn't Reachable" : "Couldn't Connect",
+                systemImage: "wifi.exclamationmark"
+            )
         } description: {
             Text(description(for: failure))
         } actions: {
@@ -138,11 +133,11 @@ struct MacLibraryView: View {
     private func description(for failure: FerryMacLink.Failure) -> String {
         switch failure {
         case .handshake:
-            "This Mac needs the code shown on its screen."
+            "The Mac did not finish pairing."
         case .unavailable:
             "Pairing is unavailable."
-        case .disconnected:
-            "The Mac did not answer."
+        case .unreachable:
+            "Start it on \(model.macName), and make sure both devices are on the same network."
         case .wrongMac:
             "That was a different Mac."
         case .version:

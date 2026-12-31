@@ -22,6 +22,8 @@ final class ServerSession {
     @ObservationIgnored private var advertiser: FerryAdvertiser?
     /// Ends when the session is released.
     @ObservationIgnored private var quitting: NotificationCenter.ObservationToken?
+    @ObservationIgnored private var waking: NotificationCenter.ObservationToken?
+    @ObservationIgnored private let installID: UUID
     /// In-flight handshakes. `deinit` cancels them; the handshake task does not keep the session alive.
     nonisolated private let handshakes = HandshakeBox()
 
@@ -29,9 +31,11 @@ final class ServerSession {
     init(
         advertise: Bool = true,
         keys: any PairingKeyStore = KeychainPairingKeyStore(),
+        installID: UUID = InstallIDStore().id,
         savedFolders: WatchedFolderStore = WatchedFolderStore(),
         savedReviewsFolder: ReviewsFolderStore = ReviewsFolderStore()
     ) {
+        self.installID = installID
         let registry = VendedDocumentRegistry()
         reviews = ServerReviews(folder: ServerReviewsFolder(store: savedReviewsFolder))
         documents = ServerDocuments(registry: registry)
@@ -65,6 +69,10 @@ final class ServerSession {
         quitting = NotificationCenter.default.addObserver(of: NSApplication.self, for: .willTerminate) { [weak self] _ in
             self?.shutDown()
         }
+        // Devices saw no change when this Mac went to sleep. Advertising again is what tells them it is back.
+        waking = NSWorkspace.shared.notificationCenter.addObserver(of: NSWorkspace.self, for: .didWake) { [weak self] _ in
+            self?.advertiser?.restart()
+        }
         // The Keychain can wait for an answer from the person, and this task does not keep the session alive.
         Task { await devices.open() }
     }
@@ -88,6 +96,7 @@ final class ServerSession {
         reviews: ServerReviews,
         documentServer: FerryDocumentServer
     ) {
+        installID = UUID()
         self.documents = documents
         self.folders = folders
         self.devices = devices
@@ -118,7 +127,11 @@ final class ServerSession {
 
     private func publish(_ pairing: FerryPairing) {
         let name = FerryService.fitting(Host.current().localizedName ?? "")
-        let advertiser = FerryAdvertiser(deviceID: pairing.localDeviceID, serviceName: name)
+        let advertiser = FerryAdvertiser(
+            deviceID: pairing.localDeviceID,
+            serviceName: name,
+            installID: installID
+        )
         self.advertiser = advertiser
         advertiser.makeParameters = { [devices] in
             devices.listenerParameters()

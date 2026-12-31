@@ -8,11 +8,23 @@ public struct DiscoveredMac: Identifiable, Hashable, Sendable {
     public let deviceID: FerryDeviceID
     public let name: String
     public let endpoint: NWEndpoint
+    /// The same after Reset Pairing on that Mac. Nil when the Mac does not send one.
+    public let installID: UUID?
+    /// New each time the Mac starts advertising. Nil when the Mac does not send one.
+    public let run: String?
 
-    public init(deviceID: FerryDeviceID, name: String, endpoint: NWEndpoint) {
+    public init(
+        deviceID: FerryDeviceID,
+        name: String,
+        endpoint: NWEndpoint,
+        installID: UUID? = nil,
+        run: String? = nil
+    ) {
         self.deviceID = deviceID
         self.name = name
         self.endpoint = endpoint
+        self.installID = installID
+        self.run = run
     }
 }
 
@@ -32,6 +44,9 @@ public final class FerryBrowser {
 
     public private(set) var macs: [DiscoveredMac] = []
     public private(set) var state: State = .idle
+
+    /// Called after ``macs`` changes: a Mac came, went, or started advertising again.
+    @ObservationIgnored public var onChange: @MainActor () -> Void = {}
 
     /// The browser is cancelled from `deinit`, which is not on the main actor.
     nonisolated private let lifetime = BrowserLifetime()
@@ -59,7 +74,9 @@ public final class FerryBrowser {
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             let found = Self.discovered(in: results)
             Task { @MainActor [weak self] in
-                self?.macs = found
+                guard let self, macs != found else { return }
+                macs = found
+                onChange()
             }
         }
         lifetime.store(browser)
@@ -93,7 +110,13 @@ public final class FerryBrowser {
                   let deviceID = FerryService.deviceID(in: record),
                   case .service(let name, _, _, _) = result.endpoint
             else { return nil }
-            return DiscoveredMac(deviceID: deviceID, name: name, endpoint: result.endpoint)
+            return DiscoveredMac(
+                deviceID: deviceID,
+                name: name,
+                endpoint: result.endpoint,
+                installID: FerryService.installID(in: record),
+                run: record[FerryService.runKey]
+            )
         }
         .sorted { lhs, rhs in
             if lhs.name == rhs.name {

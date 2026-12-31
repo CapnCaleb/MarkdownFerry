@@ -30,6 +30,7 @@ func serverSessionReleasesWithoutAdvertising() {
         let session = ServerSession(
             advertise: false,
             keys: ServerMemoryKeyStore(),
+            installID: UUID(),
             savedFolders: WatchedFolderStore(defaults: UserDefaults(suiteName: "MarkdownFerryServerTests.empty")!)
         )
         weakSession = session

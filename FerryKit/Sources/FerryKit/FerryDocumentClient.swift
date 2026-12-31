@@ -14,6 +14,8 @@ public enum FerryClientError: Error, Equatable, Sendable, CustomStringConvertibl
     case invalidPasscode
     case notPaired
     case handshakeFailed
+    /// The Mac answered and does not accept this device's key, or the passcode.
+    case keyRejected
     case storeFailed
     case notFound
     case unsupportedVersion
@@ -36,6 +38,8 @@ public enum FerryClientError: Error, Equatable, Sendable, CustomStringConvertibl
             "This Mac is not paired."
         case .handshakeFailed:
             "The pairing handshake failed."
+        case .keyRejected:
+            "The Mac does not accept this device's key."
         case .storeFailed:
             "The pairing key could not be stored."
         case .notFound:
@@ -99,6 +103,10 @@ public enum FerryClientError: Error, Equatable, Sendable, CustomStringConvertibl
             self = .notPaired
         case .handshakeFailed:
             self = .handshakeFailed
+        case .keyRejected:
+            self = .keyRejected
+        case .unreachable:
+            self = .connectionFailed
         case .storeFailed, .storeDenied:
             self = .storeFailed
         }
